@@ -1,5 +1,5 @@
-kind: `user-request` 0.16.0 to 0.17.2 (repo ciresnave/consent)
+kind: **BREAKING**: `user-request` 0.16.0 to 0.17.2 (repo ciresnave/consent); its types are in the public API (`consent::Proof` wraps `user_request::Approval`, `Proof::approval()` returns `&user_request::Approval`, `from_channel` takes `user_request::Outcome`), so consumers must move to 0.17 with it
 ---
 The `user-request` dependency moves from 0.16.0 to 0.17.2 (`Cargo.toml`, `Cargo.lock`), per the standing rule to track the newest versions. Both versions still take `chrono::DateTime<Utc>`, so the `consent/real.rs` bridge (`to_ur_time`/`from_ur_time`) is unchanged and chrono stays in the root crate; RUSTSEC-2026-0543 is confined to that bridge, not closed, and the `deny.toml` ignore (expires 2026-12-17) stays until `user_request` stops taking chrono. Verified by `cargo test --workspace` (1694 passed, 0 failed), `cargo clippy --workspace --all-targets -- -D warnings` clean on Windows, and `cargo deny check advisories` ok. Not run on a real lane.
 
-0.33.0, 0.34.0 and 0.35.0 were not published separately; their changes (O10 B1/B2/C, chrono-free lane-state, lane-restart and root crate apart from the `user_request` bridge) ship here. The PM adjusts the versions named once it reports which one shipped.
+0.32.0, 0.33.0 and 0.34.0 were not published separately (crates.io has 0.31.0, then 0.35.0, read 2026-11-29); their changes (O10 B1/B2, chrono-free lane-state and lane-restart) ship in 0.35.0, together with O10 C (the library time values, apart from the `user_request` bridge).
