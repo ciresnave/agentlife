@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "role": "fixture",
+  "name": "fixture",
+  "cwd": "C:/Projects/fixture",
+  "model": "sonnet",
+  "permission_mode": "auto",
+  "remote_control": false,
+  "launch_args": [
+    "--mcp-config",
+    "C:/Projects/.lane-state/fixture.mcp.json"
+  ],
+  "handoff_path": "C:/Projects/fixture/HANDOFF.md",
+  "handoff_mtime": "2026-11-29T09:41:07.123456700Z",
+  "state": "suspended",
+  "written_at": "2026-11-29T09:55:29.113812200Z",
+  "written_by": "stop",
+  "stopped_session_id": null,
+  "stopped_pid_start_secs": null,
+  "stop_reason": "no work",
+  "stop_kind": "soft",
+  "stop_mac": "9effa643823f3aa5a93ea29cd792a341d6b3d49e431869c27a58e3a0ebece7ac",
+  "tool_version": "fixture"
+}
