@@ -1,7 +1,0 @@
-kind: fixed: soft-stop signatures verify across lane-restart 0.30.x and 0.33-0.36 builds
----
-The soft-stop MAC signs the re-serialised spec, so the text of `written_at` and `handoff_mtime` was part of the signature. From 0.33.0 `Timestamp` (jiff) trimmed trailing zeros of a fraction (`.1138122Z`) where 0.30.x (chrono) wrote 0, 3, 6 or 9 digits (`.113812200Z`). Measured on copies of the live `.lane-state` (2026-11-29): of 57 soft-stopped specs signed by one version, 56 read as unclassified (`stop_kind` None, so launchers refuse to start the lane) under the other, in both directions.
-
-Fixed in two halves. `Timestamp` serialises with chrono's digit rule again (0/3/6/9; the instant is unchanged), so what this build signs verifies on 0.30.88. `marker::verify` also accepts the same message with the stamps in the trimmed spelling, so signatures made by 0.33.0 to 0.36.2 verify here. Only the text of a stamp is re-rendered: a changed instant or any changed field still fails.
-
-Verified by two small fixture specs signed with a TEST-ONLY key (never the real `spec-mac.key`) by the real `marker::sign` of 0.30.88 and 0.36.2 (`tests/fixtures/mac-compat/`): both verify, and a changed cwd, stop_kind, instant, removed handoff_mtime or made-up MAC fails. Removing either half makes a test fail by name. Not tested: Unix, the CLI start/stop protocol across versions, a real swap of installed binaries.
