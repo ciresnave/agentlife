@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.36.2 — fixed: the lane-restart host re-checks the folder-trust dialog after answering it and resends the key that was dropped (hotfix)
+
+After the host answered the folder-trust dialog it never looked again, so one dropped key left claude waiting at the dialog (seen: `<Down><Enter>` where the Down took and the Enter was dropped). The host now re-checks the dialog every 500 ms after answering and, while it is still shown, sends ONE key chosen from where the cursor is: Enter when the cursor is on "Yes, I trust this folder", Down when it is still on "No, exit" (an Enter there would exit); at most 6 resends, each logged. Only `crates/lane-restart/src/host.rs` changes (0 `pub` lines). Verified by the lane with a fake dialog that drops the first Enter (two new tests, both fail with the change mutated out), `lane-restart` 954 passed, clippy clean on Windows and Linux; NOT run against a real ConPTY or a never-trusted folder (the lane's words). Fragment written by pm-assist: the PR carried none.
+
 ## 0.36.1 — docs: the 0.35.0 CHANGELOG entry names the unpublished 0.32.0-0.34.0; 0.36.0 and 0.36.1 are published together
 
 0.36.0 was not published separately; its change (BREAKING: `user-request` 0.16.0 to 0.17.2, whose types are in the public API) ships in this release, 0.36.1, which also carries the sentence added to the 0.35.0 entry (0.32.0, 0.33.0 and 0.34.0 were not published separately).

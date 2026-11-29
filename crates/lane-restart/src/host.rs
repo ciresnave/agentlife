@@ -491,6 +491,87 @@ pub fn check_and_inject_with(
     Ok(())
 }
 
+/// Minimum gap between two resends to the folder-trust dialog.
+const TRUST_RESEND_GAP: Duration = Duration::from_millis(500);
+/// Resends after the first answer before the host stops and says so.
+const TRUST_MAX_RESENDS: u32 = 6;
+
+/// What one look at the screen after a folder-trust answer decided.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TrustTick {
+    /// Nothing to do yet (inside the gap, or the cursor is not readable).
+    Idle,
+    /// The dialog is gone: the answer took.
+    Done,
+    /// The dialog is still there: send these bytes (resend number `n`).
+    Resend { n: u32, keys: Vec<u8> },
+    /// The dialog is still there after every resend.
+    GaveUp,
+}
+
+/// 2026-11-29 (consent, 02:24Z and 03:10Z): the host answered a never-trusted folder's dialog once with
+/// `<Down><Enter>`; the Down took, the Enter was dropped, and nothing looked again, so claude waited at
+/// the prompt forever. After a folder-trust answer this looks at the screen again and, while the dialog
+/// is still shown, sends ONE key chosen from where the cursor is: Enter when it is on "Yes, I trust this
+/// folder", Down when it is still on "No, exit" (an Enter there would exit). Bounded and spaced.
+pub(crate) struct TrustRecheck {
+    handler: HandlerSpec,
+    sent: u32,
+    last: Instant,
+}
+
+impl TrustRecheck {
+    pub(crate) fn new(handler: HandlerSpec, now: Instant) -> Self {
+        TrustRecheck {
+            handler,
+            sent: 0,
+            last: now,
+        }
+    }
+
+    pub(crate) fn tick(
+        &mut self,
+        now: Instant,
+        screen: &str,
+        resolver: &dyn crate::folder_trust::FolderResolver,
+    ) -> TrustTick {
+        if now.duration_since(self.last) < TRUST_RESEND_GAP {
+            return TrustTick::Idle;
+        }
+        // Not `handlers::matches_with`: once the cursor is on "Yes" that row reads "❯ Yes, I trust this
+        // folder", which the handler's pinned line (the bare row) does not equal.
+        let shows_dialog = screen.contains("Quick safety check")
+            && screen.lines().any(|l| {
+                l.trim().trim_start_matches('\u{276f}').trim() == "Yes, I trust this folder"
+            })
+            && handlers::trusted_folder_of(&self.handler, screen, resolver).is_ok();
+        if !shows_dialog {
+            return TrustTick::Done;
+        }
+        if self.sent >= TRUST_MAX_RESENDS {
+            return TrustTick::GaveUp;
+        }
+        let cursor_on = |text: &str| {
+            screen
+                .lines()
+                .any(|l| l.trim_start().starts_with('\u{276f}') && l.contains(text))
+        };
+        let key: &str = if cursor_on("Yes, I trust this folder") {
+            "<Enter>"
+        } else if cursor_on("No, exit") {
+            "<Down>"
+        } else {
+            return TrustTick::Idle;
+        };
+        self.sent += 1;
+        self.last = now;
+        TrustTick::Resend {
+            n: self.sent,
+            keys: handlers::action_bytes(key).unwrap_or_default(),
+        }
+    }
+}
+
 pub struct HostOutcome {
     pub child_exit_code: Option<u32>,
     /// Helper threads that were still running when the host returned, by
@@ -907,6 +988,7 @@ fn run_with_handlers_and_window_watched(
         0,
     );
     let mut matched_ids: HashSet<String> = HashSet::new();
+    let mut trust_recheck: Option<TrustRecheck> = None;
     let mut last_logged_screen: Option<String> = None;
     let mut footer_since: Option<Instant> = None;
     let mut repaints = 0u32;
@@ -938,6 +1020,29 @@ fn run_with_handlers_and_window_watched(
         if let Some(hub) = &watch {
             hub.service(|| crate::watch::snapshot_of(&parser));
         }
+        if let Some(rc) = trust_recheck.as_mut() {
+            let text = screen_text(&parser);
+            match rc.tick(Instant::now(), &text, &crate::folder_trust::FsResolver) {
+                TrustTick::Idle => {}
+                TrustTick::Done => trust_recheck = None,
+                TrustTick::Resend { n, keys } => {
+                    let mut writer = pty_writer.lock().unwrap();
+                    writer.write_all(&keys)?;
+                    writer.flush()?;
+                    on_raw_io(
+                        "host-note",
+                        format!("folder-trust dialog still present after inject, resend {n}/{TRUST_MAX_RESENDS}: {keys:?}").as_bytes(),
+                    );
+                }
+                TrustTick::GaveUp => {
+                    on_raw_io(
+                        "host-note",
+                        format!("folder-trust dialog still present after {TRUST_MAX_RESENDS} resends, giving up").as_bytes(),
+                    );
+                    trust_recheck = None;
+                }
+            }
+        }
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => {
                 relay_chunk(&chunk, &mut outer_output, &mut parser)?;
@@ -963,6 +1068,7 @@ fn run_with_handlers_and_window_watched(
                         last_logged_screen = Some(text.clone());
                     }
                     let mut writer = pty_writer.lock().unwrap();
+                    let mut trust_answered: Option<String> = None;
                     check_and_inject(
                         &handler_list,
                         role,
@@ -970,8 +1076,19 @@ fn run_with_handlers_and_window_watched(
                         &text,
                         &mut matched_ids,
                         &mut *writer,
-                        &mut on_answered,
+                        &mut |a: HandlerAnswered| {
+                            if a.resolved_folder.is_some() {
+                                trust_answered = Some(a.handler_id.clone());
+                            }
+                            on_answered(a)
+                        },
                     )?;
+                    if let Some(id) = trust_answered {
+                        trust_recheck = handler_list
+                            .iter()
+                            .find(|h| h.id == id)
+                            .map(|h| TrustRecheck::new(h.clone(), Instant::now()));
+                    }
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
@@ -3372,6 +3489,143 @@ mod tests {
             input.is_empty() && answered.is_empty(),
             "{input:?} {answered:?}"
         );
+    }
+
+    /// A fake claude folder-trust dialog: cursor starts on "No, exit"; `drop_next_enter` loses the first
+    /// Enter it is sent (what the real one did); Enter on "Yes" dismisses it, Enter on "No" would exit.
+    struct FakeTrustDialog {
+        cursor_on_yes: bool,
+        drop_next_enter: bool,
+        dismissed: bool,
+        exited: bool,
+    }
+
+    impl FakeTrustDialog {
+        fn feed(&mut self, bytes: &[u8]) {
+            let mut i = 0;
+            while i < bytes.len() {
+                if bytes[i..].starts_with(b"\x1b[B") {
+                    self.cursor_on_yes = true;
+                    i += 3;
+                } else {
+                    if bytes[i] == b'\r' {
+                        if self.drop_next_enter {
+                            self.drop_next_enter = false;
+                        } else if self.cursor_on_yes {
+                            self.dismissed = true;
+                        } else {
+                            self.exited = true;
+                        }
+                    }
+                    i += 1;
+                }
+            }
+        }
+
+        fn screen(&self) -> String {
+            if self.dismissed {
+                return "\n > \n".to_string();
+            }
+            let (no, yes) = if self.cursor_on_yes {
+                ("  ", "\u{276f} ")
+            } else {
+                ("\u{276f} ", "  ")
+            };
+            format!(
+                "\n Accessing workspace:\n\n C:\\Projects\\newlane\n\n Quick safety check: Is this a project you created or one you trust?\n\n \
+                 {no}No, exit\n {yes}Yes, I trust this folder\n\n Enter to confirm \u{b7} Esc to cancel\n"
+            )
+        }
+    }
+
+    /// Runs the host's two steps against the fake: the first answer, then re-checks every 600 ms.
+    fn answer_and_recheck(
+        dialog: &mut FakeTrustDialog,
+        fs: &dyn crate::folder_trust::FolderResolver,
+    ) -> Vec<u32> {
+        let handler: HandlerSpec = serde_json::from_str(PREFIX_JSON).unwrap();
+        let mut sent = Vec::new();
+        let mut folder_answered = false;
+        check_and_inject_with(
+            fs,
+            std::slice::from_ref(&handler),
+            "newlane",
+            lane_state::timestamp::Timestamp::now(),
+            &dialog.screen(),
+            &mut HashSet::new(),
+            &mut sent,
+            &mut |a| folder_answered = a.resolved_folder.is_some(),
+        )
+        .unwrap();
+        assert!(folder_answered);
+        dialog.feed(&sent);
+        let t0 = Instant::now();
+        let mut rc = TrustRecheck::new(handler, t0);
+        let mut resends = Vec::new();
+        for step in 1..=40u32 {
+            match rc.tick(t0 + Duration::from_millis(600) * step, &dialog.screen(), fs) {
+                TrustTick::Resend { n, keys } => {
+                    dialog.feed(&keys);
+                    resends.push(n);
+                }
+                TrustTick::Done | TrustTick::GaveUp => break,
+                TrustTick::Idle => {}
+            }
+        }
+        resends
+    }
+
+    #[test]
+    fn a_folder_trust_dialog_whose_enter_was_dropped_is_dismissed_by_the_recheck() {
+        let fs = crate::folder_trust::staged::StagedFs::with(&[r"C:\Projects\newlane"]);
+        let mut dialog = FakeTrustDialog {
+            cursor_on_yes: false,
+            drop_next_enter: true,
+            dismissed: false,
+            exited: false,
+        };
+        let resends = answer_and_recheck(&mut dialog, &fs);
+        assert!(!dialog.exited, "an Enter on `No, exit` would have quit");
+        assert!(dialog.dismissed, "resends: {resends:?}");
+        assert_eq!(resends, vec![1], "exactly one Enter was needed");
+    }
+
+    #[test]
+    fn a_folder_trust_recheck_leaves_a_dismissed_dialog_alone_and_gives_up_on_a_dead_one() {
+        let fs = crate::folder_trust::staged::StagedFs::with(&[r"C:\Projects\newlane"]);
+        // Control: the Enter was not dropped, so nothing is resent.
+        let mut ok = FakeTrustDialog {
+            cursor_on_yes: false,
+            drop_next_enter: false,
+            dismissed: false,
+            exited: false,
+        };
+        assert!(answer_and_recheck(&mut ok, &fs).is_empty());
+        assert!(ok.dismissed);
+        // A dialog that swallows every Enter is resent to a bounded number of times, never forever.
+        let mut dead = FakeTrustDialog {
+            cursor_on_yes: false,
+            drop_next_enter: true,
+            dismissed: false,
+            exited: false,
+        };
+        let handler: HandlerSpec = serde_json::from_str(PREFIX_JSON).unwrap();
+        let t0 = Instant::now();
+        let mut rc = TrustRecheck::new(handler, t0);
+        dead.cursor_on_yes = true;
+        let mut sent = 0;
+        let mut gave_up = false;
+        for step in 1..=40u32 {
+            match rc.tick(t0 + Duration::from_millis(600) * step, &dead.screen(), &fs) {
+                TrustTick::Resend { .. } => sent += 1,
+                TrustTick::GaveUp => {
+                    gave_up = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(gave_up && sent == TRUST_MAX_RESENDS, "sent {sent}");
     }
 
     #[test]
