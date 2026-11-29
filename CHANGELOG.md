@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.36.1 — docs: the 0.35.0 CHANGELOG entry names the unpublished 0.32.0-0.34.0; 0.36.0 and 0.36.1 are published together
+
+0.36.0 was not published separately; its change (BREAKING: `user-request` 0.16.0 to 0.17.2, whose types are in the public API) ships in this release, 0.36.1, which also carries the sentence added to the 0.35.0 entry (0.32.0, 0.33.0 and 0.34.0 were not published separately).
+
 ## 0.36.0 — **BREAKING**: `user-request` 0.16.0 to 0.17.2 (repo ciresnave/consent); its types are in the public API (`consent::Proof` wraps `user_request::Approval`, `Proof::approval()` returns `&user_request::Approval`, `from_channel` takes `user_request::Outcome`), so consumers must move to 0.17 with it
 
 The `user-request` dependency moves from 0.16.0 to 0.17.2 (`Cargo.toml`, `Cargo.lock`), per the standing rule to track the newest versions. Both versions still take `chrono::DateTime<Utc>`, so the `consent/real.rs` bridge (`to_ur_time`/`from_ur_time`) is unchanged and chrono stays in the root crate; RUSTSEC-2026-0543 is confined to that bridge, not closed, and the `deny.toml` ignore (expires 2026-12-17) stays until `user_request` stops taking chrono. Verified by `cargo test --workspace` (1694 passed, 0 failed), `cargo clippy --workspace --all-targets -- -D warnings` clean on Windows, and `cargo deny check advisories` ok. Not run on a real lane.
