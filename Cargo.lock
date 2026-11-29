@@ -3550,9 +3550,9 @@ dependencies = [
 
 [[package]]
 name = "user-request"
-version = "0.16.0"
+version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c97ffca774a14fb77232e880ed2552f4dc226ab167ce70ed59a2c001b13402c3"
+checksum = "9d1decb317257cc886862ca4c310b80f46bf14d9644e10547571d6c393533884"
 dependencies = [
  "chacha20poly1305",
  "chrono",
