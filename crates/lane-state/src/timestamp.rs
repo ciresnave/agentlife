@@ -5,16 +5,24 @@
 //! consumer never names the backing crate and a later swap stays inside this file.
 //!
 //! Serde is RFC 3339, the format chrono wrote, so every state file already on disk reads
-//! back unchanged.
+//! back unchanged. It is written the way chrono wrote it too: 0, 3, 6 or 9 fractional digits
+//! (never a trimmed `.4495917`), because the soft-stop MAC signs the re-serialised spec, so the
+//! text of a stamp is part of a signature that an older build must still verify.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
 /// An instant on the UTC timeline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(transparent)]
 pub struct Timestamp(jiff::Timestamp);
+
+impl Serialize for Timestamp {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.to_rfc3339_chrono_digits())
+    }
+}
 
 impl Timestamp {
     /// The current instant.
@@ -124,10 +132,33 @@ impl Timestamp {
         jiff::Timestamp::from_nanosecond(nanos).map_or(self, Self)
     }
 
-    /// RFC 3339 in UTC, e.g. `2026-10-30T23:00:00Z`.
+    /// RFC 3339 in UTC, e.g. `2026-10-30T23:00:00Z`. Trailing zeros of a fraction are trimmed
+    /// (`.4495917Z`); serde uses [`Timestamp::to_rfc3339_chrono_digits`] instead.
     #[must_use]
     pub fn to_rfc3339(self) -> String {
         self.0.to_string()
+    }
+
+    /// RFC 3339 in UTC with the fraction as chrono wrote it: none for a whole second, else exactly
+    /// 3, 6 or 9 digits (the shortest of those that holds it). This is what serde writes.
+    #[must_use]
+    pub fn to_rfc3339_chrono_digits(self) -> String {
+        let n = self.0.subsec_nanosecond();
+        if n <= 0 {
+            // A whole second; a fractional instant before the epoch has no chrono-era file to match.
+            return self.0.to_string();
+        }
+        let whole = jiff::Timestamp::from_second(self.0.as_second()).unwrap_or(self.0);
+        let whole = whole.to_string();
+        let base = whole.trim_end_matches('Z');
+        let digits = if n % 1_000_000 == 0 {
+            format!("{:03}", n / 1_000_000)
+        } else if n % 1_000 == 0 {
+            format!("{:06}", n / 1_000)
+        } else {
+            format!("{n:09}")
+        };
+        format!("{base}.{digits}Z")
     }
 }
 
@@ -176,6 +207,40 @@ impl FromStr for Date {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn serde_writes_the_fraction_the_way_chrono_did() {
+        // chrono (0.30.x) wrote 0, 3, 6 or 9 digits; the soft-stop MAC signs this text.
+        for (from, back) in [
+            ("2026-11-29T09:55:29Z", "2026-11-29T09:55:29Z"),
+            ("2026-11-29T09:55:29.5Z", "2026-11-29T09:55:29.500Z"),
+            ("2026-11-29T09:55:29.123Z", "2026-11-29T09:55:29.123Z"),
+            ("2026-11-29T09:55:29.1234Z", "2026-11-29T09:55:29.123400Z"),
+            (
+                "2026-11-29T09:55:29.1138122Z",
+                "2026-11-29T09:55:29.113812200Z",
+            ),
+            (
+                "2026-11-29T09:55:29.123456789Z",
+                "2026-11-29T09:55:29.123456789Z",
+            ),
+            (
+                "2026-11-29T09:55:29.000000001Z",
+                "2026-11-29T09:55:29.000000001Z",
+            ),
+            ("2026-11-29T11:55:29.25+02:00", "2026-11-29T09:55:29.250Z"),
+        ] {
+            let t: Timestamp = serde_json::from_str(&format!("\"{from}\"")).unwrap();
+            assert_eq!(
+                serde_json::to_string(&t).unwrap(),
+                format!("\"{back}\""),
+                "{from}"
+            );
+            let again: Timestamp =
+                serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+            assert_eq!(again, t, "{from}: the instant survives");
+        }
+    }
+
     use super::*;
 
     #[test]

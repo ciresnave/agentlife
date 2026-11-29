@@ -42,6 +42,23 @@ fn message(spec: &SpecFile) -> Option<Vec<u8>> {
     serde_json::to_vec(&bare).ok()
 }
 
+/// The same message with the stamps rendered as builds 0.33.0 to 0.36.2 wrote them (trailing zeros of a
+/// fraction trimmed). Those builds signed this text; 0.30.x and this one sign the chrono-style text, so
+/// `verify` accepts either. Only the text of a stamp is re-rendered: its instant, and every other
+/// field, stay as signed, so a spec changed anywhere still fails.
+fn message_trimmed_stamps(spec: &SpecFile) -> Option<Vec<u8>> {
+    let mut text = String::from_utf8(message(spec)?).ok()?;
+    for key in ["handoff_mtime", "written_at"] {
+        let pat = format!("\"{key}\":\"");
+        let Some(at) = text.find(&pat) else { continue };
+        let start = at + pat.len();
+        let end = start + text[start..].find('"')?;
+        let stamp: lane_state::timestamp::Timestamp = text[start..end].parse().ok()?;
+        text.replace_range(start..end, &stamp.to_rfc3339());
+    }
+    Some(text.into_bytes())
+}
+
 fn mac_hex(key: &[u8], msg: &[u8]) -> Option<String> {
     let mut m = HmacSha256::new_from_slice(key).ok()?;
     m.update(msg);
@@ -82,11 +99,14 @@ pub fn verify(dir: &Path, spec: &SpecFile) -> bool {
     let Some(msg) = message(spec) else {
         return false;
     };
-    let Ok(mut m) = HmacSha256::new_from_slice(&key) else {
-        return false;
+    let accepts = |msg: &[u8]| {
+        let Ok(mut m) = HmacSha256::new_from_slice(&key) else {
+            return false;
+        };
+        m.update(msg);
+        m.verify_slice(&given).is_ok()
     };
-    m.update(&msg);
-    m.verify_slice(&given).is_ok()
+    accepts(&msg) || message_trimmed_stamps(spec).is_some_and(|t| t != msg && accepts(&t))
 }
 
 fn load_key(dir: &Path, create: bool) -> Option<Vec<u8>> {
@@ -309,6 +329,75 @@ mod tests {
         let key = load_key(d.path(), false).unwrap();
         assert_ne!(blob, key, "DPAPI wrapped it");
         assert!(blob.len() > KEY_LEN);
+    }
+
+    /// A TEST-ONLY key (never the real `spec-mac.key`), installed the way `sign` would.
+    fn install_test_key(dir: &Path) {
+        let key: Vec<u8> = (1u8..=32).collect();
+        create_new_private(&key_path(dir), &protect(&key).unwrap()).unwrap();
+    }
+
+    /// Fixture specs signed under the test key by the REAL `marker::sign` of two builds: 0.30.88 (chrono,
+    /// stamps with 9 fractional digits) and 0.36.2 (jiff, trimmed `.1138122`). Every build from here on
+    /// must verify both: the PM swaps installed binaries between these versions (2026-11-29).
+    const SIGNED_BY_0_30_88: &str =
+        include_str!("../tests/fixtures/mac-compat/spec-signed-by-0.30.88.json");
+    const SIGNED_BY_0_36_2: &str =
+        include_str!("../tests/fixtures/mac-compat/spec-signed-by-0.36.2.json");
+
+    fn fixture(text: &str) -> SpecFile {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn specs_signed_by_0_30_88_and_by_0_36_2_both_verify_and_any_changed_field_still_fails() {
+        for (name, text) in [("0.30.88", SIGNED_BY_0_30_88), ("0.36.2", SIGNED_BY_0_36_2)] {
+            let d = tempfile::tempdir().unwrap();
+            install_test_key(d.path());
+            let s = fixture(text);
+            assert!(s.stop_mac.is_some(), "{name}");
+            assert!(
+                verify(d.path(), &s),
+                "{name}: signed by that build, must verify"
+            );
+            let mut e = s.clone();
+            e.cwd = "C:/elsewhere".into();
+            assert!(!verify(d.path(), &e), "{name}: cwd");
+            let mut e = s.clone();
+            e.stop_kind = Some(StopKind::Hard);
+            assert!(!verify(d.path(), &e), "{name}: stop_kind");
+            let mut e = s.clone();
+            e.written_at = e.written_at.plus_secs(1);
+            assert!(!verify(d.path(), &e), "{name}: a different instant");
+            let mut e = s.clone();
+            e.handoff_mtime = None;
+            assert!(!verify(d.path(), &e), "{name}: handoff_mtime removed");
+            let mut e = s;
+            e.stop_mac = Some("00".repeat(32));
+            assert!(!verify(d.path(), &e), "{name}: a made-up MAC");
+        }
+    }
+
+    #[test]
+    fn a_spec_signed_now_carries_the_chrono_style_stamp_text_0_30_88_verifies() {
+        // Whatever this build signs must serialise exactly as the 0.30.88 fixture does (9 digits), so
+        // 0.30.88 re-serialising its parsed copy gets the same bytes. The 0.36.2 fixture has the same
+        // instants in the trimmed spelling: parse it and write it back.
+        let s = fixture(SIGNED_BY_0_36_2);
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(
+            text.contains("\"written_at\":\"2026-11-29T09:55:29.113812200Z\""),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"handoff_mtime\":\"2026-11-29T09:41:07.123456700Z\""),
+            "{text}"
+        );
+        let old = fixture(SIGNED_BY_0_30_88);
+        assert_eq!(
+            old.written_at, s.written_at,
+            "the same instant in both spellings"
+        );
     }
 
     #[test]
