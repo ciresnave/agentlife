@@ -599,11 +599,24 @@ impl ParentProcess for SnapshotParents {
     fn parent_of(&self, pid: u32) -> Option<(u32, String)> {
         let (ppid, _, start) = self.procs.get(&pid)?;
         let ppid = (*ppid)?;
+        let (_, child_name, _) = self.procs.get(&pid)?;
         let (_, name, parent_start) = self.procs.get(&ppid)?;
         // Windows never rewrites a parent pid, so a recorded parent that started AFTER its child is
         // a reused pid, not the real parent. Believing it made a hook see a stranger's `claude`
         // above the session ("child session") on one of six Windows CI attempts at 26d7dcb.
         if parent_start > start {
+            return None;
+        }
+        // Start times are whole seconds, so a reused pid that began in the SAME second as its child
+        // passes the check above. Parallel tests spawn many fake `claude` processes, and Windows
+        // reuses a dead parent's pid at once, so a `claude` "above" a `claude` that started in the
+        // same second is the reuse, not a nested session: a real one cannot launch within the
+        // second its parent started. Only this claude-over-claude tie is refused; a shell and
+        // the hook it spawns do share a second.
+        if parent_start == start
+            && norm_image(name) == "claude"
+            && norm_image(child_name) == "claude"
+        {
             return None;
         }
         Some((ppid, name.clone()))
@@ -1466,6 +1479,29 @@ mod tests {
             None,
             "the stranger is not claude's parent"
         );
+    }
+
+    #[test]
+    fn a_claude_that_started_in_the_same_second_as_its_claude_child_is_a_reused_pid() {
+        // hook(40) <- claude(30, started 100) <- 20 (dead; pid now a stranger `claude` that began in
+        // the same whole second). Real nesting cannot happen inside one second.
+        let snap = SnapshotParents::from_entries(&[
+            (40, Some(30), "powershell.exe", 100),
+            (30, Some(20), "claude.exe", 100),
+            (20, None, "claude.exe", 100),
+        ]);
+        assert_eq!(
+            snap.parent_of(30),
+            None,
+            "same-second claude is a reused pid"
+        );
+        // A shell and its hook share a second legitimately, and claude may parent a same-second hook.
+        assert_eq!(snap.parent_of(40), Some((30, "claude.exe".to_string())));
+        let sh = SnapshotParents::from_entries(&[
+            (40, Some(30), "powershell.exe", 100),
+            (30, None, "bash.exe", 100),
+        ]);
+        assert_eq!(sh.parent_of(40), Some((30, "bash.exe".to_string())));
     }
 
     #[test]

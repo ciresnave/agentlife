@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## Unreleased (version allocated at gate) — fix: a hook no longer takes a same-second `claude` reused pid for a parent `claude`
+
+`SnapshotParents::parent_of` compared start times in whole seconds, so a reused pid whose process is a `claude` that began in the same second as its `claude` child passed as a real parent, and a `SessionStart` skipped with "child session: another claude is above this one" (one Windows CI failure of `hook_e2e` `a_lane_that_cannot_be_found...`, run 46226722247 attempt 1; the cause is inferred, the CI failure itself was not reproduced). A claude-over-claude tie is now refused; a shell and its hook still share a second. Red test: `a_claude_that_started_in_the_same_second_as_its_claude_child_is_a_reused_pid` fails with the check disabled.
+
 ## 0.36.1 — docs: the 0.35.0 CHANGELOG entry names the unpublished 0.32.0-0.34.0; 0.36.0 and 0.36.1 are published together
 
 0.36.0 was not published separately; its change (BREAKING: `user-request` 0.16.0 to 0.17.2, whose types are in the public API) ships in this release, 0.36.1, which also carries the sentence added to the 0.35.0 entry (0.32.0, 0.33.0 and 0.34.0 were not published separately).
