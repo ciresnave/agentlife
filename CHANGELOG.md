@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.36.4 — lock-only security update (RUSTSEC-2026-0620)
+
+`Cargo.lock` takes `curve25519-dalek` 5.0.0 -> 5.1.0, which clears RUSTSEC-2026-0620 (no `deny.toml` ignore added). `cargo update` also re-resolved `tempfile`'s `getrandom` 0.4.3 -> 0.3.4. Verified: `cargo audit` reports the advisory on the old lock and not on the new one; `cargo deny check` and `cargo check --workspace --locked` pass.
+
 ## 0.36.3 — fixed: soft-stop signatures verify across lane-restart 0.30.x and 0.33-0.36 builds
 
 The soft-stop MAC signs the re-serialised spec, so the text of `written_at` and `handoff_mtime` was part of the signature. From 0.33.0 `Timestamp` (jiff) trimmed trailing zeros of a fraction (`.1138122Z`) where 0.30.x (chrono) wrote 0, 3, 6 or 9 digits (`.113812200Z`). Measured on copies of the live `.lane-state` (2026-11-29): of 57 soft-stopped specs signed by one version, 56 read as unclassified (`stop_kind` None, so launchers refuse to start the lane) under the other, in both directions.
