@@ -29,28 +29,15 @@ use lane_state::timestamp::Timestamp;
 use user_request as ur;
 use user_request::store::{AuditOnly, Protector, Reservation, Store};
 
-/// `user_request` still speaks `chrono` (O10: its own repo moves later). These two conversions are the
-/// only place this crate names `chrono`; both keep every nanosecond, because a stored approval is
-/// compared by its `approved_at`.
-fn to_ur_time(t: Timestamp) -> chrono::DateTime<chrono::Utc> {
-    // `Timestamp` truncates toward zero (negative seconds carry negative nanoseconds); chrono floors.
-    let (mut secs, mut nanos) = (t.unix_secs(), t.subsec_nanos());
-    if nanos < 0 {
-        secs -= 1;
-        nanos += 1_000_000_000;
-    }
-    chrono::DateTime::from_timestamp(secs, nanos.unsigned_abs()).unwrap_or_default()
+/// `user_request` speaks `jiff`, which this workspace's [`Timestamp`] wraps without exposing. Both
+/// conversions keep every nanosecond, because a stored approval is compared by its `approved_at`.
+fn to_ur_time(t: Timestamp) -> jiff::Timestamp {
+    jiff::Timestamp::new(t.unix_secs(), t.subsec_nanos()).unwrap_or(jiff::Timestamp::UNIX_EPOCH)
 }
 
 /// The reverse of [`to_ur_time`].
-fn from_ur_time(d: chrono::DateTime<chrono::Utc>) -> Timestamp {
-    let (secs, nanos) = (d.timestamp(), i64::from(d.timestamp_subsec_nanos()));
-    let (secs, nanos) = if secs < 0 && nanos > 0 {
-        (secs + 1, nanos - 1_000_000_000)
-    } else {
-        (secs, nanos)
-    };
-    Timestamp::from_unix(secs, i32::try_from(nanos).unwrap_or(0))
+fn from_ur_time(d: jiff::Timestamp) -> Timestamp {
+    Timestamp::from_unix(d.as_second(), d.subsec_nanosecond())
         .or_else(|| Timestamp::from_unix_secs(0))
         .expect("the epoch is in range")
 }

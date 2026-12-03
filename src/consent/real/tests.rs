@@ -134,12 +134,15 @@ fn a_time_crosses_the_user_request_boundary_to_the_nanosecond_and_back() {
     ] {
         let t = Timestamp::from_unix(secs, nanos).unwrap();
         assert_eq!(from_ur_time(to_ur_time(t)), t, "{secs} {nanos}");
+        let u = to_ur_time(t);
+        assert_eq!(
+            (u.as_second(), u.subsec_nanosecond()),
+            (secs, nanos),
+            "{secs} {nanos}"
+        );
     }
     let c = to_ur_time(Timestamp::from_unix(1_793_401_200, 1).unwrap());
-    assert_eq!(
-        (c.timestamp(), c.timestamp_subsec_nanos()),
-        (1_793_401_200, 1)
-    );
+    assert_eq!((c.as_second(), c.subsec_nanosecond()), (1_793_401_200, 1));
 }
 
 #[test]
