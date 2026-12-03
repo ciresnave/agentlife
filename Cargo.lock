@@ -39,12 +39,12 @@ dependencies = [
 
 [[package]]
 name = "agentlife"
-version = "0.36.4"
+version = "0.37.0"
 dependencies = [
  "agentlife-launcher",
  "jiff 1.0.3",
  "lane-restart",
- "lane-state 0.36.4",
+ "lane-state 0.37.0",
  "persistant",
  "serde",
  "serde_json",
@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "agentlife-launcher"
-version = "0.36.4"
+version = "0.37.0"
 dependencies = [
- "lane-state 0.36.4",
+ "lane-state 0.37.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-run"
-version = "0.36.4"
+version = "0.37.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1684,12 +1684,12 @@ dependencies = [
 
 [[package]]
 name = "lane-restart"
-version = "0.36.4"
+version = "0.37.0"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.36.4",
+ "lane-state 0.37.0",
  "portable-pty",
  "rustix",
  "serde",
@@ -1704,18 +1704,6 @@ dependencies = [
 [[package]]
 name = "lane-state"
 version = "0.36.4"
-dependencies = [
- "jiff 1.0.3",
- "rustix",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
-]
-
-[[package]]
-name = "lane-state"
-version = "0.36.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b88b56f3ba4815ac7b0e4fd1030cc7c6c0eb1b812fef50a54f11a345ef8e8483"
 dependencies = [
@@ -1724,6 +1712,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo",
+]
+
+[[package]]
+name = "lane-state"
+version = "0.37.0"
+dependencies = [
+ "jiff 1.0.3",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
 ]
 
 [[package]]
@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "pin-plan"
-version = "0.36.4"
+version = "0.37.0"
 
 [[package]]
 name = "pin-project-lite"
@@ -2531,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "runner-lint"
-version = "0.36.4"
+version = "0.37.0"
 dependencies = [
  "saphyr",
 ]
@@ -3544,7 +3544,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hmac",
  "jiff 1.0.3",
- "lane-state 0.36.4 (registry+https://github.com/rust-lang/crates.io-index)",
+ "lane-state 0.36.4",
  "serde",
  "serde_json",
  "sha2",
