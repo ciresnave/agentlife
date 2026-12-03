@@ -42,7 +42,7 @@ name = "agentlife"
 version = "0.36.4"
 dependencies = [
  "agentlife-launcher",
- "chrono",
+ "jiff 1.0.3",
  "lane-restart",
  "lane-state 0.36.4",
  "persistant",
@@ -51,7 +51,7 @@ dependencies = [
  "sha2",
  "synapse",
  "synapsed-client",
- "sysinfo 0.40.1",
+ "sysinfo",
  "tempfile",
  "user-request",
 ]
@@ -1695,22 +1695,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "sysinfo 0.40.1",
+ "sysinfo",
  "tempfile",
  "vt100",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "lane-state"
-version = "0.14.27"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "943ac184a9e8b14383255b9289c1e2f49cf076ac6ec14976c8cf798852691ac3"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
- "sysinfo 0.39.6",
 ]
 
 [[package]]
@@ -1721,8 +1709,21 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sysinfo 0.40.1",
+ "sysinfo",
  "tempfile",
+]
+
+[[package]]
+name = "lane-state"
+version = "0.36.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b88b56f3ba4815ac7b0e4fd1030cc7c6c0eb1b812fef50a54f11a345ef8e8483"
+dependencies = [
+ "jiff 1.0.3",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sysinfo",
 ]
 
 [[package]]
@@ -3100,21 +3101,6 @@ dependencies = [
 
 [[package]]
 name = "sysinfo"
-version = "0.39.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6"
-dependencies = [
- "libc",
- "memchr",
- "ntapi",
- "objc2-core-foundation",
- "objc2-io-kit",
- "objc2-open-directory",
- "windows",
-]
-
-[[package]]
-name = "sysinfo"
 version = "0.40.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e8a3edbe0394ce115f3917a00349dd242be09eb5a091ed509eaf67b55cfb8a8"
@@ -3156,7 +3142,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -3550,15 +3536,15 @@ dependencies = [
 
 [[package]]
 name = "user-request"
-version = "0.17.2"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d1decb317257cc886862ca4c310b80f46bf14d9644e10547571d6c393533884"
+checksum = "56b87ddfcfcce9901e3288e829c29f2a549a425d2dbd09c661a21be3efb9c797"
 dependencies = [
  "chacha20poly1305",
- "chrono",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.14.27",
+ "jiff 1.0.3",
+ "lane-state 0.36.4 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde",
  "serde_json",
  "sha2",
