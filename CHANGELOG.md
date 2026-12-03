@@ -2,10 +2,6 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
-## Unreleased — `user-request` 0.18.0; no direct `chrono` dependency
-
-`user-request` 0.17.2 -> 0.18.0, which speaks `jiff`. The two time conversions in `src/consent/real.rs` now convert to `jiff::Timestamp`, and `agentlife` no longer depends on `chrono` itself; the lock drops the old registry `lane-state` 0.14.27. `chrono` is still in the tree through `synapse` and `synapsed-client` (6.0.0-rc.279, the newest, still depends on it), so the `deny.toml` ignore of RUSTSEC-2026-0543 stays.
-
 ## 0.36.4 — lock-only security update (RUSTSEC-2026-0620)
 
 `Cargo.lock` takes `curve25519-dalek` 5.0.0 -> 5.1.0, which clears RUSTSEC-2026-0620 (no `deny.toml` ignore added). `cargo update` also re-resolved `tempfile`'s `getrandom` 0.4.3 -> 0.3.4. Verified: `cargo audit` reports the advisory on the old lock and not on the new one; `cargo deny check` and `cargo check --workspace --locked` pass.
