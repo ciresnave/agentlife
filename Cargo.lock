@@ -222,14 +222,14 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auto-discovery"
-version = "0.3.3"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1008e302693b573677535ed244a3d8e8f3cadf825f0a6f6096fc74172e9f7064"
+checksum = "5728df1bff7dcaf6492f5b3b304421853e5a26d147dd01c91c47340336e5e4f0"
 dependencies = [
  "async-trait",
  "base64",
- "chrono",
  "governor",
+ "jiff 1.0.3",
  "mdns-sd",
  "serde",
  "tokio",
