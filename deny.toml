@@ -5,16 +5,12 @@ all-features = true
 
 [advisories]
 version = 2
-# PM ruling 2026-11-05: ignore ONE advisory, by id, not a path. `pin-utils` is unmaintained (not a
-# vulnerability); it arrives via synapse 6.0.0-rc.123 -> async-imap 0.12.0 and cannot be fixed here.
-# Owner: the synapse lane (ThinkersJournal/synapse#318).
-# Remove this entry when: a synapse release without async-imap 0.12.0 is the version we depend on.
 ignore = [
     # PM ruling 2026-11-17 (pm-platform): chrono is unmaintained, all versions affected, "No safe upgrade is available!"
-    # (RUSTSEC-2026-0543; alternatives jiff or time). 0.4.45 reaches us directly and via synapse. Ignored by id, with an
-    # expiry; ROADMAP row O10 moves us off it. EXPIRES 2026-12-17: remove this entry, or renew it with a new ruling.
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no safe upgrade; PM ruling 2026-11-17; expires 2026-12-17; move to jiff or time (ROADMAP O10)" },
-    { id = "RUSTSEC-2026-0441", reason = "pin-utils unmaintained, transitive via synapse -> async-imap 0.12.0; owner synapse lane (synapse#318); remove once a synapse release drops async-imap 0.12.0" },
+    # (RUSTSEC-2026-0543; alternatives jiff or time). Our own crates are off it; it reaches us through synapse and
+    # synapsed-client. Renewed ONCE (PM, relayed by pm-platform 2026-12-04): EXPIRES 2027-01-16. The migration is
+    # synapse's row "synapsed-client off chrono", due 2026-12-31 (ROADMAP O10).
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, transitive via synapse and synapsed-client; renewed once, expires 2027-01-16; synapse row 'synapsed-client off chrono' due 2026-12-31 (ROADMAP O10)" },
 ]
 
 [licenses]
