@@ -39,12 +39,12 @@ dependencies = [
 
 [[package]]
 name = "agentlife"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "agentlife-launcher",
  "jiff 1.0.3",
  "lane-restart",
- "lane-state 0.37.0",
+ "lane-state 0.37.1",
  "persistant",
  "serde",
  "serde_json",
@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "agentlife-launcher"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
- "lane-state 0.37.0",
+ "lane-state 0.37.1",
  "serde",
  "serde_json",
  "tempfile",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-run"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1684,12 +1684,12 @@ dependencies = [
 
 [[package]]
 name = "lane-restart"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.37.0",
+ "lane-state 0.37.1",
  "portable-pty",
  "rustix",
  "serde",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "lane-state"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "jiff 1.0.3",
  "rustix",
@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "pin-plan"
-version = "0.37.0"
+version = "0.37.1"
 
 [[package]]
 name = "pin-project-lite"
@@ -2531,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "runner-lint"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "saphyr",
 ]
