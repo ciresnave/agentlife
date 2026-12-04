@@ -39,12 +39,12 @@ dependencies = [
 
 [[package]]
 name = "agentlife"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
  "agentlife-launcher",
  "jiff 1.0.3",
  "lane-restart",
- "lane-state 0.37.1",
+ "lane-state 0.37.2",
  "persistant",
  "serde",
  "serde_json",
@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "agentlife-launcher"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
- "lane-state 0.37.1",
+ "lane-state 0.37.2",
  "serde",
  "serde_json",
  "tempfile",
@@ -222,14 +222,14 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auto-discovery"
-version = "0.3.3"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1008e302693b573677535ed244a3d8e8f3cadf825f0a6f6096fc74172e9f7064"
+checksum = "5728df1bff7dcaf6492f5b3b304421853e5a26d147dd01c91c47340336e5e4f0"
 dependencies = [
  "async-trait",
  "base64",
- "chrono",
  "governor",
+ "jiff 1.0.3",
  "mdns-sd",
  "serde",
  "tokio",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-run"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1684,12 +1684,12 @@ dependencies = [
 
 [[package]]
 name = "lane-restart"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.37.1",
+ "lane-state 0.37.2",
  "portable-pty",
  "rustix",
  "serde",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "lane-state"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
  "jiff 1.0.3",
  "rustix",
@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "pin-plan"
-version = "0.37.1"
+version = "0.37.2"
 
 [[package]]
 name = "pin-project-lite"
@@ -2531,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "runner-lint"
-version = "0.37.1"
+version = "0.37.2"
 dependencies = [
  "saphyr",
 ]
