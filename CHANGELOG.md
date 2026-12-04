@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.37.1 — deny.toml: chrono ignore renewed once to 2027-01-16; unused pin-utils ignore removed
+
+The `RUSTSEC-2026-0543` (chrono, unmaintained) ignore is renewed once, to 2027-01-16: our own crates are off chrono, which still arrives through `synapse` and `synapsed-client` (synapse row "synapsed-client off chrono", due 2026-12-31; ROADMAP O10). The `RUSTSEC-2026-0441` (`pin-utils`) ignore matched no crate in the lock and is removed. Verified by CI `cargo deny`; not run locally.
+
 ## 0.37.0 — **BREAKING**: `consent::Proof::approval()` times are `jiff`, not `chrono` (`user-request` 0.18.0)
 
 `user-request` 0.17.2 -> 0.18.0. `Proof::approval()` is public and returns `&user_request::Approval`, whose `approved_at` is now a `jiff::Timestamp`. The two time conversions in `src/consent/real.rs` follow, `agentlife` no longer depends on `chrono` itself, and the lock drops the old registry `lane-state` 0.14.27. `chrono` is still in the tree through `synapse` and `synapsed-client` (6.0.0-rc.279 still depends on it), so the `deny.toml` ignore of RUSTSEC-2026-0543 stays.
