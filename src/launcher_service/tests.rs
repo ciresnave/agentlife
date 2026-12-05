@@ -175,17 +175,24 @@ fn a_home_with_no_announce_file_has_no_daemon_to_find() {
 
 #[test]
 fn a_listener_at_the_announced_address_is_found_and_a_closed_port_is_not() {
+    // A port just closed can still answer: tests in this process bind port 0 and spawn children
+    // in parallel, so another may be handed the number, or a forked child may hold the socket
+    // until its exec. So the closed half passes on any of several fresh ports; a probe that
+    // always says "listening" still fails all of them.
     let dir = tempfile::tempdir().unwrap();
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap();
-    std::fs::write(
-        dir.path().join("synapsed.json"),
-        format!(r#"{{"addr":"{addr}","instance_id":"x","pid":1}}"#),
-    )
-    .unwrap();
-    assert!(daemon_listening(dir.path()), "control: a live listener");
-    drop(l);
-    assert!(!daemon_listening(dir.path()), "the same address, closed");
+    let closed_was_seen = (0..20).any(|_| {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::fs::write(
+            dir.path().join("synapsed.json"),
+            format!(r#"{{"addr":"{addr}","instance_id":"x","pid":1}}"#),
+        )
+        .unwrap();
+        assert!(daemon_listening(dir.path()), "control: a live listener");
+        drop(l);
+        !daemon_listening(dir.path())
+    });
+    assert!(closed_was_seen, "the same address, closed, in 20 tries");
 }
 
 // ---- the wire shapes, read from Synapse's own tests (`crates/synapsed/tests/launch.rs`) ----
