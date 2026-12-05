@@ -39,6 +39,9 @@ pub const WAKES_PER_CYCLE: usize = 2;
 pub const WAKE_EXPIRY_SECS: i64 = 24 * 3600;
 /// The reason `lane-restart start` gives when a role has used its daily cap (`launcher_gate::CapHit::RolePerDay`).
 pub const DAILY_CAP_REASON: &str = "rate-daily";
+/// How long a mail signal refused by the daily cap stays refused before it is cleared, so the daemon raises
+/// it again. The engine cannot see when the cap frees up (`lane-restart` counts it), so it asks again.
+pub const DAILY_CAP_RETRY_SECS: i64 = 3600;
 /// The cap number the mail names (`launcher_gate::MAX_SPAWNS_PER_ROLE_PER_DAY`, PM ruling 2026-11-26).
 pub const DAILY_CAP_BASIS: &str = "8-per-role-per-day";
 /// How many of the role's latest outcomes the mail lists.
@@ -840,6 +843,22 @@ note: — lane: agentlife (agentlife-launcher)",
                 let r = &self.data.requests[i];
                 (r.status, r.reason.clone(), r.role.clone())
             };
+            // A daily-cap refusal comes from the mechanism, so its row is `Called`, not `Transient`.
+            // Left alone it holds the signal `refused` for good and no later mail raises a new one.
+            // A wake has no signal to clear: it is kept and retried by the service.
+            let capped = {
+                let r = &self.data.requests[i];
+                r.status == Status::Called
+                    && r.reason == DAILY_CAP_REASON
+                    && r.posted
+                    && r.epoch != WAKE_EPOCH
+                    && now - r.at >= DAILY_CAP_RETRY_SECS
+            };
+            if capped {
+                self.data.requests[i].status = Status::Clearing;
+                clear.insert(role.clone());
+                continue;
+            }
             match status {
                 Status::Clearing => {
                     clear.insert(role);

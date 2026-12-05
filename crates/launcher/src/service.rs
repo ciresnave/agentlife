@@ -548,6 +548,30 @@ mod tests {
         assert_eq!(b.notices.borrow().len(), 2, "a new UTC day sends again");
     }
 
+    // A mail signal refused by the daily cap is cleared after the retry interval, so it is raised again.
+    #[test]
+    fn a_daily_cap_refusal_is_cleared_after_the_retry_interval() {
+        let r = rig();
+        *r.dir.granted.borrow_mut() = true;
+        let b = CapBell::default();
+        let mut e = Engine::open(&r.io, &CapMech, &r.dir, true).unwrap();
+        let t0 = 20_000 * 86_400 + 100;
+        cap_rig_cycle(&mut e, &r, &b, "r1:a", t0);
+        r.src.signals.borrow_mut().clear();
+        let rep = cycle(
+            &mut e,
+            &r.src,
+            &b,
+            t0 + crate::DAILY_CAP_RETRY_SECS - 1,
+            120,
+            0,
+        );
+        assert_eq!(rep.cleared, 0, "not before the interval");
+        let rep = cycle(&mut e, &r.src, &b, t0 + crate::DAILY_CAP_RETRY_SECS, 120, 0);
+        assert_eq!(rep.cleared, 1);
+        assert_eq!(r.src.cleared.borrow().as_slice(), ["r1"]);
+    }
+
     #[test]
     fn a_cap_mail_that_did_not_deliver_is_retried_and_then_not_repeated() {
         let r = rig();

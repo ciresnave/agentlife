@@ -2,6 +2,12 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## Unreleased — **BREAKING** dependency: `synapse` and `synapsed-client` 6.0.0-rc.280; a daily-cap refusal is retried
+
+`synapse` and `synapsed-client` go to `=6.0.0-rc.280` (upstream breaking: `synapse::time::Timestamp`). `chrono` leaves the lock, so the `deny.toml` ignore of RUSTSEC-2026-0543 is removed.
+
+Launcher: a mail signal refused `rate-daily` was never cleared, so the role got no further signal. It is now cleared one hour after the refusal and the daemon raises it again.
+
 ## 0.37.2 — Lock: `auto-discovery` 0.3.6, which no longer depends on `chrono`
 
 `auto-discovery` 0.3.3 -> 0.3.6 (lock only; it uses `jiff`). `chrono` is still in the tree through `synapse`, `synapse-security` and `synapsed-client`, so the `deny.toml` ignore of RUSTSEC-2026-0543 stays; ROADMAP O10 says so. Our own crates have no `chrono` code or manifest dependency (the remaining mentions in `.rs` files are comments, test names and one method name describing the on-disk timestamp format). Resolution checked with `cargo metadata --locked` and `cargo tree -i chrono`; build and tests by CI.
