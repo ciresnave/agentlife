@@ -556,7 +556,13 @@ mod tests {
         let b = CapBell::default();
         let mut e = Engine::open(&r.io, &CapMech, &r.dir, true).unwrap();
         let t0 = 20_000 * 86_400 + 100;
-        cap_rig_cycle(&mut e, &r, &b, "r1:a", t0);
+        *b.fail.borrow_mut() = true;
+        // The daemon's epoch is opaque: "wake" on a mail signal id does not make it a wake.
+        r.src
+            .signals
+            .borrow_mut()
+            .push(signal("r1", "r1:a", 1, crate::WAKE_EPOCH));
+        let _ = cycle(&mut e, &r.src, &b, t0, 120, 0);
         r.src.signals.borrow_mut().clear();
         let rep = cycle(
             &mut e,
@@ -570,6 +576,20 @@ mod tests {
         let rep = cycle(&mut e, &r.src, &b, t0 + crate::DAILY_CAP_RETRY_SECS, 120, 0);
         assert_eq!(rep.cleared, 1);
         assert_eq!(r.src.cleared.borrow().as_slice(), ["r1"]);
+        assert_eq!(
+            b.notices.borrow().len(),
+            3,
+            "an undelivered mail survives the clear"
+        );
+        let rep = cycle(
+            &mut e,
+            &r.src,
+            &b,
+            t0 + crate::DAILY_CAP_RETRY_SECS + 10,
+            120,
+            0,
+        );
+        assert_eq!(rep.cleared, 0, "cleared once");
     }
 
     #[test]

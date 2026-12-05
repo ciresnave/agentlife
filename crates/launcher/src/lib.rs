@@ -851,7 +851,7 @@ note: — lane: agentlife (agentlife-launcher)",
                 r.status == Status::Called
                     && r.reason == DAILY_CAP_REASON
                     && r.posted
-                    && r.epoch != WAKE_EPOCH
+                    && !is_wake_key(&r.epoch, &r.signal_id, &r.role)
                     && now - r.at >= DAILY_CAP_RETRY_SECS
             };
             if capped {
@@ -895,6 +895,13 @@ note: — lane: agentlife (agentlife-launcher)",
 
     /// `launch-clear` succeeded for `role`: only now are its `Clearing` rows deleted.
     pub fn cleared(&mut self, role: &str) -> Result<(), StoreError> {
+        // A daily-cap refusal is kept (the cap mail is built from it, and may be undelivered); `Answered` is
+        // never re-checked, and the row is pruned with the rest.
+        for r in self.data.requests.iter_mut() {
+            if r.role == role && r.status == Status::Clearing && r.reason == DAILY_CAP_REASON {
+                r.status = Status::Answered;
+            }
+        }
         self.data
             .requests
             .retain(|r| !(r.role == role && r.status == Status::Clearing));
@@ -904,10 +911,14 @@ note: — lane: agentlife (agentlife-launcher)",
 
 /// A wake-at signal: the launcher's own, raised from the registry, not by mail (no sender to allow).
 fn is_wake(sig: &Signal) -> bool {
-    sig.epoch == WAKE_EPOCH
-        && sig
-            .signal_id
-            .strip_prefix(sig.role.as_str())
+    is_wake_key(&sig.epoch, &sig.signal_id, &sig.role)
+}
+
+/// The daemon's epoch is opaque, so the epoch alone does not make a wake: the signal id must be ours too.
+fn is_wake_key(epoch: &str, signal_id: &str, role: &str) -> bool {
+    epoch == WAKE_EPOCH
+        && signal_id
+            .strip_prefix(role)
             .and_then(|r| r.strip_prefix(':'))
             .is_some_and(|rest| rest.starts_with("wake-"))
 }
