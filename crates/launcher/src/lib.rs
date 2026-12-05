@@ -39,6 +39,9 @@ pub const WAKES_PER_CYCLE: usize = 2;
 pub const WAKE_EXPIRY_SECS: i64 = 24 * 3600;
 /// The reason `lane-restart start` gives when a role has used its daily cap (`launcher_gate::CapHit::RolePerDay`).
 pub const DAILY_CAP_REASON: &str = "rate-daily";
+/// How long a mail signal refused by the daily cap stays refused before it is cleared, so the daemon raises
+/// it again. The engine cannot see when the cap frees up (`lane-restart` counts it), so it asks again.
+pub const DAILY_CAP_RETRY_SECS: i64 = 3600;
 /// The cap number the mail names (`launcher_gate::MAX_SPAWNS_PER_ROLE_PER_DAY`, PM ruling 2026-11-26).
 pub const DAILY_CAP_BASIS: &str = "8-per-role-per-day";
 /// How many of the role's latest outcomes the mail lists.
@@ -840,6 +843,22 @@ note: — lane: agentlife (agentlife-launcher)",
                 let r = &self.data.requests[i];
                 (r.status, r.reason.clone(), r.role.clone())
             };
+            // A daily-cap refusal comes from the mechanism, so its row is `Called`, not `Transient`.
+            // Left alone it holds the signal `refused` for good and no later mail raises a new one.
+            // A wake has no signal to clear: it is kept and retried by the service.
+            let capped = {
+                let r = &self.data.requests[i];
+                r.status == Status::Called
+                    && r.reason == DAILY_CAP_REASON
+                    && r.posted
+                    && !is_wake_key(&r.epoch, &r.signal_id, &r.role)
+                    && now - r.at >= DAILY_CAP_RETRY_SECS
+            };
+            if capped {
+                self.data.requests[i].status = Status::Clearing;
+                clear.insert(role.clone());
+                continue;
+            }
             match status {
                 Status::Clearing => {
                     clear.insert(role);
@@ -876,6 +895,13 @@ note: — lane: agentlife (agentlife-launcher)",
 
     /// `launch-clear` succeeded for `role`: only now are its `Clearing` rows deleted.
     pub fn cleared(&mut self, role: &str) -> Result<(), StoreError> {
+        // A daily-cap refusal is kept (the cap mail is built from it, and may be undelivered); `Answered` is
+        // never re-checked, and the row is pruned with the rest.
+        for r in self.data.requests.iter_mut() {
+            if r.role == role && r.status == Status::Clearing && r.reason == DAILY_CAP_REASON {
+                r.status = Status::Answered;
+            }
+        }
         self.data
             .requests
             .retain(|r| !(r.role == role && r.status == Status::Clearing));
@@ -885,10 +911,14 @@ note: — lane: agentlife (agentlife-launcher)",
 
 /// A wake-at signal: the launcher's own, raised from the registry, not by mail (no sender to allow).
 fn is_wake(sig: &Signal) -> bool {
-    sig.epoch == WAKE_EPOCH
-        && sig
-            .signal_id
-            .strip_prefix(sig.role.as_str())
+    is_wake_key(&sig.epoch, &sig.signal_id, &sig.role)
+}
+
+/// The daemon's epoch is opaque, so the epoch alone does not make a wake: the signal id must be ours too.
+fn is_wake_key(epoch: &str, signal_id: &str, role: &str) -> bool {
+    epoch == WAKE_EPOCH
+        && signal_id
+            .strip_prefix(role)
             .and_then(|r| r.strip_prefix(':'))
             .is_some_and(|rest| rest.starts_with("wake-"))
 }

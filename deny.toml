@@ -5,13 +5,7 @@ all-features = true
 
 [advisories]
 version = 2
-ignore = [
-    # PM ruling 2026-11-17 (pm-platform): chrono is unmaintained, all versions affected, "No safe upgrade is available!"
-    # (RUSTSEC-2026-0543; alternatives jiff or time). Our own crates are off it; it reaches us through synapse and
-    # synapsed-client. Renewed ONCE (PM, relayed by pm-platform 2026-12-04): EXPIRES 2027-01-16. The migration is
-    # synapse's row "synapsed-client off chrono", due 2026-12-31 (ROADMAP O10).
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, transitive via synapse and synapsed-client; renewed once, expires 2027-01-16; synapse row 'synapsed-client off chrono' due 2026-12-31 (ROADMAP O10)" },
-]
+ignore = []
 
 [licenses]
 version = 2

@@ -39,12 +39,12 @@ dependencies = [
 
 [[package]]
 name = "agentlife"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
  "agentlife-launcher",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "lane-restart",
- "lane-state 0.37.2",
+ "lane-state 0.38.0",
  "persistant",
  "serde",
  "serde_json",
@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "agentlife-launcher"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
- "lane-state 0.37.2",
+ "lane-state 0.38.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -80,15 +80,6 @@ name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
-
-[[package]]
-name = "android_system_properties"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc"
-dependencies = [
- "libc",
-]
 
 [[package]]
 name = "anstream"
@@ -229,7 +220,7 @@ dependencies = [
  "async-trait",
  "base64",
  "governor",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "mdns-sd",
  "serde",
  "tokio",
@@ -452,20 +443,6 @@ dependencies = [
  "cipher",
  "poly1305",
  "zeroize",
-]
-
-[[package]]
-name = "chrono"
-version = "0.4.45"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
-dependencies = [
- "iana-time-zone",
- "js-sys",
- "num-traits",
- "serde",
- "wasm-bindgen",
- "windows-link",
 ]
 
 [[package]]
@@ -1104,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-run"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1330,30 +1307,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "iana-time-zone"
-version = "0.1.65"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
-dependencies = [
- "android_system_properties",
- "core-foundation-sys",
- "iana-time-zone-haiku",
- "js-sys",
- "log",
- "wasm-bindgen",
- "windows-core",
-]
-
-[[package]]
-name = "iana-time-zone-haiku"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "icu_collections"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1525,12 +1478,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.0.3"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
+checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
 dependencies = [
- "jiff-core 1.0.2",
- "jiff-static 1.0.3",
+ "jiff-core 1.1.0",
+ "jiff-static 1.1.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -1551,9 +1504,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.0.2"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d44c923edf2bf456a982253f1a9ee1f6e89e421dffd0065d9b9a581da0def58f"
+checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
 dependencies = [
  "log",
 ]
@@ -1572,11 +1525,11 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.0.3"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4996f71e569e3a3e32b925c28ef8f0027dc30bb1d594b33eeda409eea185f5c8"
+checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
 dependencies = [
- "jiff-core 1.0.2",
+ "jiff-core 1.1.0",
  "proc-macro2",
  "quote",
  "syn 3.0.6",
@@ -1684,12 +1637,12 @@ dependencies = [
 
 [[package]]
 name = "lane-restart"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.37.2",
+ "lane-state 0.38.0",
  "portable-pty",
  "rustix",
  "serde",
@@ -1707,7 +1660,7 @@ version = "0.36.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b88b56f3ba4815ac7b0e4fd1030cc7c6c0eb1b812fef50a54f11a345ef8e8483"
 dependencies = [
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "rustix",
  "serde",
  "serde_json",
@@ -1716,9 +1669,9 @@ dependencies = [
 
 [[package]]
 name = "lane-state"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "rustix",
  "serde",
  "serde_json",
@@ -2129,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "pin-plan"
-version = "0.37.2"
+version = "0.38.0"
 
 [[package]]
 name = "pin-project-lite"
@@ -2428,9 +2381,9 @@ dependencies = [
 
 [[package]]
 name = "redb"
-version = "4.4.0"
+version = "5.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39178e0a867f9e3eaa6292a4ab1dd3613f2519c5b564341e1e7b29b270736cc4"
+checksum = "ef6032b210f6fbd634cb44e40f960d25b7b48f93f7e6a7d4b4e30692f5c7717c"
 dependencies = [
  "libc",
 ]
@@ -2531,7 +2484,7 @@ dependencies = [
 
 [[package]]
 name = "runner-lint"
-version = "0.37.2"
+version = "0.38.0"
 dependencies = [
  "saphyr",
 ]
@@ -2988,9 +2941,9 @@ dependencies = [
 
 [[package]]
 name = "synapse"
-version = "6.0.0-rc.266"
+version = "6.0.0-rc.280"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad1ca2c3e15b1a03c8f29adb13934ff4c4ed753ec9623e91df783fd74d4c9f34"
+checksum = "fd608899f566a3952ae20c724786d4779c5057eb0b3c8e7c3c98244f99092e16"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2999,7 +2952,6 @@ dependencies = [
  "axum",
  "base64",
  "bcrypt",
- "chrono",
  "clap",
  "dashmap",
  "ed25519-dalek",
@@ -3010,6 +2962,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jiff 1.1.0",
  "pem",
  "proc-macro2",
  "quinn",
@@ -3041,23 +2994,21 @@ dependencies = [
 
 [[package]]
 name = "synapse-security"
-version = "6.0.0-rc.266"
+version = "6.0.0-rc.280"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fc805827f5eaaaed292d54ba50569fc73065d4ecdd6cb196d729cb8f1e3d831"
+checksum = "10bbf123ee980a67152ac3f2aa166d542dd4fd1837017de502441a05fc2a8cc3"
 dependencies = [
- "chrono",
  "serde_json",
  "synapse",
 ]
 
 [[package]]
 name = "synapsed-client"
-version = "6.0.0-rc.266"
+version = "6.0.0-rc.280"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2dbd8f7081e94a449eb8ce1302252c334efd3c042261c1c1141922f3f4fb2cd8"
+checksum = "c2455717a46fc3e1ede54edde100a2952048d0c7c645868a142e88b84f75155b"
 dependencies = [
  "base64",
- "chrono",
  "libc",
  "reqwest",
  "ring",
@@ -3543,7 +3494,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.3",
  "hmac",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "lane-state 0.36.4",
  "serde",
  "serde_json",
