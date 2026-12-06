@@ -35,6 +35,10 @@ path = "src/lib.rs"
 name = "agentlife"
 path = "src/main.rs"
 
+[[bin]]
+name = "agentlife-hidden"
+path = "src/bin/agentlife-hidden.rs"
+
 [dependencies]
 lane-state.workspace = true
 lane-restart.workspace = true

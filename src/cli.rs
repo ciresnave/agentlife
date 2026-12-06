@@ -211,7 +211,8 @@ USAGE:
     agentlife pending --prompt
     agentlife install-task [--register | --remove] [--only <logon|unlock|launcher>] [--exe <path>]
         The three per-user Task Scheduler tasks (\"run only when the user is logged on\"): `agentlife-launcher`
-        runs `agentlife launcher` from logon and is restarted every minute if it fails; at logon,
+        runs `agentlife launcher` hidden (through `agentlife-hidden`, installed beside this binary) from
+        logon and is restarted every minute if it fails; at logon,
         `restore --from-logon` first waits (up to network_wait_secs, default 120) for the network, the
         claude-peers broker and the lane-restart host program, then does what `restore` does; on
         session unlock, `pending --prompt` asks about a restore that is waiting, if there is one.

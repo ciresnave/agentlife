@@ -1154,13 +1154,25 @@ fn run_install_task(
             return ExitCode::FAILURE;
         }
     };
+    // The launcher task runs through the hidden runner installed beside this binary.
+    let hidden = std::env::current_exe()
+        .map(|p| p.with_file_name(task::HIDDEN_EXE))
+        .unwrap_or_else(|_| task::HIDDEN_EXE.into());
     let mut failed = false;
     for t in task::Trigger::selected(only) {
+        if register && t == task::Trigger::Launcher && !hidden.is_file() {
+            eprintln!(
+                "agentlife install-task: {} not found; the launcher task needs it (cargo install puts both binaries together). Not registered.",
+                hidden.display()
+            );
+            failed = true;
+            continue;
+        }
         if remove {
             failed |= !run_schtasks(&task::delete_args(t));
             continue;
         }
-        let xml = task::task_xml(t, &user, &exe);
+        let xml = task::task_xml(t, &user, &exe, &hidden.display().to_string());
         if register {
             let path =
                 std::env::temp_dir().join(format!("{}-{}.xml", t.task_name(), std::process::id()));

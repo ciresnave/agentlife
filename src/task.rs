@@ -98,11 +98,29 @@ pub fn xml_escape(s: &str) -> String {
     out
 }
 
+/// The file name of the hidden runner (`src/bin/agentlife-hidden.rs`), installed beside `agentlife`.
+pub const HIDDEN_EXE: &str = "agentlife-hidden.exe";
+
+/// The Windows action (command, arguments) of one task. The launcher stays open and shows nothing a
+/// person reads, so it runs through `hidden` (the `agentlife-hidden` binary), which keeps the exit
+/// code `RestartOnFailure` needs. The two restore tasks print for a person and are run directly.
+fn action(trigger: Trigger, exe: &str, hidden: &str) -> (String, String) {
+    if trigger != Trigger::Launcher {
+        return (exe.to_string(), trigger.arguments().to_string());
+    }
+    let exe = if exe.contains(char::is_whitespace) {
+        format!("\"{exe}\"")
+    } else {
+        exe.to_string()
+    };
+    (hidden.to_string(), format!("{exe} {}", trigger.arguments()))
+}
+
 /// Task Scheduler 1.2 XML for one trigger. `user` is `DOMAIN\name`; `exe` the `agentlife` binary.
 ///
 /// `InteractiveToken` + `LeastPrivilege` is "run only when the user is logged on", without storing a
 /// password and without elevation. No execution time limit: a restore waits for a person.
-pub fn task_xml(trigger: Trigger, user: &str, exe: &str) -> String {
+pub fn task_xml(trigger: Trigger, user: &str, exe: &str, hidden: &str) -> String {
     let user = xml_escape(user);
     let trigger_xml = match trigger {
         Trigger::Logon | Trigger::Launcher => format!(
@@ -120,6 +138,7 @@ pub fn task_xml(trigger: Trigger, user: &str, exe: &str) -> String {
         }
         _ => "",
     };
+    let (command, arguments) = action(trigger, exe, hidden);
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n\
 <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
@@ -133,11 +152,11 @@ pub fn task_xml(trigger: Trigger, user: &str, exe: &str) -> String {
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n{restart}\
     <Enabled>true</Enabled>\n\
   </Settings>\n\
-  <Actions Context=\"Author\">\n    <Exec>\n      <Command>{exe}</Command>\n      <Arguments>{args}</Arguments>\n    </Exec>\n  </Actions>\n\
+  <Actions Context=\"Author\">\n    <Exec>\n      <Command>{command}</Command>\n      <Arguments>{arguments}</Arguments>\n    </Exec>\n  </Actions>\n\
 </Task>\n",
         desc = xml_escape(trigger.description()),
-        exe = xml_escape(exe),
-        args = trigger.arguments(),
+        command = xml_escape(&command),
+        arguments = xml_escape(&arguments),
     )
 }
 
@@ -377,9 +396,13 @@ mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
 
+    fn xml(trigger: Trigger, user: &str, exe: &str) -> String {
+        task_xml(trigger, user, exe, r"C:\bin\agentlife-hidden.exe")
+    }
+
     #[test]
     fn logon_xml_has_the_logon_trigger_and_the_restore_action() {
-        let x = task_xml(Trigger::Logon, "PC\\cires", "C:\\bin\\agentlife.exe");
+        let x = xml(Trigger::Logon, "PC\\cires", "C:\\bin\\agentlife.exe");
         assert!(x.contains("<LogonTrigger>"));
         assert!(!x.contains("SessionStateChangeTrigger"));
         assert!(x.contains("<Arguments>restore --from-logon</Arguments>"));
@@ -391,7 +414,7 @@ mod tests {
 
     #[test]
     fn unlock_xml_runs_pending_prompt_and_never_restore() {
-        let x = task_xml(Trigger::SessionUnlock, "PC\\cires", "agentlife.exe");
+        let x = xml(Trigger::SessionUnlock, "PC\\cires", "agentlife.exe");
         assert!(x.contains("<StateChange>SessionUnlock</StateChange>"));
         assert!(x.contains("<Arguments>pending --prompt</Arguments>"));
         assert!(
@@ -403,16 +426,27 @@ mod tests {
 
     #[test]
     fn launcher_xml_runs_launcher_at_logon_and_restarts_on_failure() {
-        let x = task_xml(Trigger::Launcher, "PC\\cires", "agentlife.exe");
+        let x = xml(Trigger::Launcher, "PC\\cires", "agentlife.exe");
         assert!(x.contains("<LogonTrigger>"));
-        assert!(x.contains("<Arguments>launcher</Arguments>"));
+        assert!(x.contains(r"<Command>C:\bin\agentlife-hidden.exe</Command>"));
+        assert!(x.contains("<Arguments>agentlife.exe launcher</Arguments>"));
         assert!(x.contains("<Interval>PT1M</Interval>"));
         assert!(x.contains("<Count>999</Count>"));
         assert!(x.contains("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"));
         assert!(!x.contains("restore"), "the launcher task never restores");
         // the two restore tasks are not restarted
-        assert!(!task_xml(Trigger::Logon, "u", "a").contains("RestartOnFailure"));
+        assert!(!xml(Trigger::Logon, "u", "a").contains("RestartOnFailure"));
         assert_eq!(Trigger::Launcher.task_name(), "agentlife-launcher");
+    }
+
+    #[test]
+    fn a_launcher_path_with_a_space_is_quoted_and_the_restore_tasks_stay_visible() {
+        let exe = r"C:\a b\agentlife.exe";
+        let x = xml(Trigger::Launcher, "u", exe);
+        assert!(x.contains(r"<Arguments>&quot;C:\a b\agentlife.exe&quot; launcher</Arguments>"));
+        for t in [Trigger::Logon, Trigger::SessionUnlock] {
+            assert!(!xml(t, "u", exe).contains(HIDDEN_EXE));
+        }
     }
 
     #[test]
@@ -431,7 +465,7 @@ mod tests {
 
     #[test]
     fn user_and_path_are_escaped() {
-        let x = task_xml(Trigger::Logon, "A&B\\o<'>", "C:\\a & b\\\"x\".exe");
+        let x = xml(Trigger::Logon, "A&B\\o<'>", "C:\\a & b\\\"x\".exe");
         assert!(x.contains("A&amp;B\\o&lt;&apos;&gt;"));
         assert!(x.contains("C:\\a &amp; b\\&quot;x&quot;.exe"));
         assert!(!x.contains("A&B"));

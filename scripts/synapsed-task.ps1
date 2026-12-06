@@ -15,6 +15,8 @@
     - Fixed environment: SYNAPSE_HOME, SYNAPSE_ADDR, SYNAPSE_LAUNCHER_ROLES (and SYNAPSE_MAILBOX_STORE, only when
       -MailboxStore is given; SYNAPSE_LAUNCH_SENDERS, only when -LaunchSenders is given; SYNAPSE_FETCH_LOG, only when -FetchLog is given) are SET in the wrapper, so a lane's environment never reaches the daemon. Every lane launch must pass the same SYNAPSE_HOME and SYNAPSE_ADDR.
     - Loopback only: -Addr is refused unless it is 127.0.0.1 or [::1] with a port (the daemon exits 2 otherwise).
+    - Hidden: the task runs the wrapper through `agentlife-hidden` (no window; the exit code comes back, which
+      `conhost --headless` would lose) (CireSnave 2026-12-05).
     - Restart policy: Task Scheduler restarts a failed task at most 3 times, 1 minute apart. `synapsed` exits 2
       for a configuration or lock problem (not an address, not loopback, cannot bind, store error, second
       instance) and restarting cannot fix that, so the wrapper turns exit 2 into task exit 0 and writes the
@@ -33,6 +35,7 @@
 .PARAMETER MailboxStore  SYNAPSE_MAILBOX_STORE (e.g. `sqlite`). Default unset: the wrapper then has no such line and the daemon runs as before.
 .PARAMETER LaunchSenders  SYNAPSE_LAUNCH_SENDERS (synapsed rc.178: the signed senders whose launch signals the daemon accepts). Default unset: the wrapper then has no such line, the daemon has no launch senders, and the launcher reads that as not confirmed (rule 7b).
 .PARAMETER FetchLog  SYNAPSE_FETCH_LOG (e.g. 1: the daemon logs each fetch, so a lease time can be read). Default unset: the wrapper then has no such line and the daemon runs as before.
+.PARAMETER Hidden  Full path to agentlife-hidden.exe, which runs the wrapper with no window and keeps its exit code. Default %USERPROFILE%\.cargo\bin.
 .PARAMETER LogDir  Where synapsed.log and the wrapper go. Default <Home>\task.
 #>
 [CmdletBinding()]
@@ -45,6 +48,7 @@ param(
   [string]$LaunchSenders = '',
   [string]$FetchLog = '',
   [string]$LogDir,
+  [string]$Hidden = (Join-Path $env:USERPROFILE '.cargo\bin\agentlife-hidden.exe'),
   [switch]$Register,
   [switch]$Remove
 )
@@ -74,11 +78,13 @@ if ($Exe -notmatch '^([A-Za-z]:\\|\\\\)') { throw 'Exe must be a full path (rela
 # The task runs from another working directory: make every path absolute now.
 $SynapseHome = [IO.Path]::GetFullPath($SynapseHome)
 $LogDir = [IO.Path]::GetFullPath($(if ($LogDir) { $LogDir } else { Join-Path $SynapseHome 'task' }))
-foreach ($p in @($Exe, $SynapseHome, $LogDir)) {
+if ($Hidden -notmatch '^([A-Za-z]:\\|\\\\)') { throw 'Hidden must be a full path' }
+foreach ($p in @($Exe, $SynapseHome, $LogDir, $Hidden)) {
   if ($p -match '[%"&|<>^\r\n]') { throw "path '$p' holds a character the wrapper cannot carry" }
   if ($p -match '[^\x20-\x7E]') { throw "path '$p' holds a non-ASCII character; the cmd wrapper is ASCII" }
 }
 if ($Register -and -not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "Exe not found: $Exe" }
+if ($Register -and -not (Test-Path -LiteralPath $Hidden -PathType Leaf)) { throw "Hidden not found: $Hidden (cargo install agentlife)" }
 
 # A distinct wrapper per registration: a failed or overlapping update never changes what the existing task runs.
 $wrapperPath = Join-Path $LogDir ('synapsed-run-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfff') + '.cmd')
@@ -136,8 +142,8 @@ $xml = @"
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>cmd.exe</Command>
-      <Arguments>/d /c ""$(Esc $wrapperPath)""</Arguments>
+      <Command>$(Esc $Hidden)</Command>
+      <Arguments>"$(Esc $wrapperPath)"</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -161,7 +167,7 @@ schtasks /Create /TN $TaskName /XML $xmlPath /F
 if ($LASTEXITCODE -ne 0) { throw "schtasks /Create exited $LASTEXITCODE" }
 # Read the task back; an exit code is not a state read.
 $back = schtasks /Query /TN $TaskName /XML | Out-String
-foreach ($needle in @('<LogonTrigger>', '<RestartOnFailure>', (Split-Path -Leaf $wrapperPath))) {
+foreach ($needle in @('<LogonTrigger>', '<RestartOnFailure>', (Split-Path -Leaf $Hidden), (Split-Path -Leaf $wrapperPath))) {
   if ($back -notlike "*$needle*") { throw "task read back without $needle" }
 }
 # The task now points at the new wrapper; older ones are dead files.
