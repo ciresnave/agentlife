@@ -114,9 +114,9 @@ pub(crate) struct Ctx {
     disk: Option<DiskGuard>,
     /// `None`: ask the Synapse daemon through the `synapse` CLI (`spec_audit::real_presence`).
     presence: Option<Box<dyn Fn() -> crate::spec_audit::PresenceMap>>,
-    /// `None`: ask the daemon through `synapse list` under the lane's own home (`epoch_check`).
+    /// `None`: ask the daemon through `synapse list` as the reader role (`epoch_check`).
     roster_epoch: Option<RosterEpoch>,
-    /// `None`: `synapse list` under the lane's own home (O22(a)).
+    /// `None`: the same reader-role list (O22(a)).
     roster_online: Option<RosterOnline>,
     /// `None`: `synapse claim --role <role>` under the lane's own home (O22(a)).
     role_claim: Option<RoleClaim>,
@@ -276,7 +276,13 @@ impl Ctx {
         }
     }
 
-    /// The role's epoch in the roster as seen from `home`: read-only, never `--role` (that claims).
+    /// O27: the roster as the reader role sees it ([`crate::epoch_check::reader_command`]).
+    fn roster_list(&self) -> Result<String, String> {
+        let pilot = self.lane_new_roots()?.pilot_home;
+        crate::lane_new_host::run_limited(crate::epoch_check::reader_command(&pilot)?, LIST_TIMEOUT)
+    }
+
+    /// The role's epoch in the roster, as the reader role sees it.
     pub(crate) fn roster_epoch(
         &self,
         home: &std::path::Path,
@@ -284,16 +290,11 @@ impl Ctx {
     ) -> Result<Option<u64>, String> {
         match &self.roster_epoch {
             Some(f) => f(home, role),
-            None => {
-                let mut c = std::process::Command::new("synapse");
-                c.arg("list").env("SYNAPSE_HOME", home);
-                let out = crate::lane_new_host::run_limited(c, LIST_TIMEOUT)?;
-                crate::lane_new_host::epoch_from_list(&out, role)
-            }
+            None => crate::lane_new_host::epoch_from_list(&self.roster_list()?, role),
         }
     }
 
-    /// O22(a): the role's online flag in the roster as seen from `home` (read-only, never `--role`).
+    /// O22(a): the role's online flag in the roster; `home` supplies the cached identity it must match.
     pub(crate) fn roster_online(
         &self,
         home: &std::path::Path,
@@ -302,9 +303,7 @@ impl Ctx {
         match &self.roster_online {
             Some(f) => f(home, role),
             None => {
-                let mut c = std::process::Command::new("synapse");
-                c.arg("list").env("SYNAPSE_HOME", home);
-                let out = crate::lane_new_host::run_limited(c, LIST_TIMEOUT)?;
+                let out = self.roster_list()?;
                 let cached = crate::epoch_check::cached_global_id(home, role);
                 crate::epoch_check::online_from_list(&out, role, cached.as_deref())
             }

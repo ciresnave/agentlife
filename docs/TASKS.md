@@ -22,6 +22,14 @@ pending restore it says it cannot ask (no backend / no prompt wired) and exits 1
 
 `--register` replaces same-named tasks (`/F`); `--remove` deletes both. Tests never register a task.
 
+## Hidden actions (2026-12-05)
+
+CireSnave: "Anything that needs to stay open and which doesn't output anything to a terminal that we need to see
+should be run hidden." The `agentlife-launcher` and `synapsed-<user>` actions run through `agentlife-hidden`; the
+logon and unlock tasks print for a person and stay visible. Not `conhost.exe --headless`: measured with a scratch
+task (since removed), a child that exited 3 gave `LastTaskResult` 3 run directly and 0 under conhost, which would
+disable `RestartOnFailure`. **Known limit (measured):** ending the task (`Stop-ScheduledTask`) kills the runner and leaves what it started running, so check the process is gone. Deliberately no kill-on-close job object: the launcher starts lane sessions, which must outlive its task.
+
 ## Measured: can the unlock trigger be created without elevation? (2026-10-08)
 
 Yes. Non-elevated shell (`IsInRole(Administrator)` = False, `Mandatory Level` = Medium), Windows 11 Pro
@@ -45,7 +53,7 @@ unlock, and that `wt.exe` resolves from a task-launched process. Those are M6 (`
 Not an `agentlife` command: a script that starts the Synapse daemon at logon with a fixed environment
 (Synapse spec `2026-10-15-daemon-contract-and-pilot.md` section 1; agentlife owns the task). Dry run by
 default (prints the wrapper and the XML); `-Register` creates the task `synapsed-<user>` (one per account), `-Remove` deletes it
-(no `-Exe` needed). The action is `cmd.exe /d /c <wrapper>`; the wrapper is a new timestamped file per registration, in a
+(no `-Exe` needed). The action is `agentlife-hidden.exe "<wrapper>"` (hidden); the wrapper is a new timestamped file per registration, in a
 log directory locked to the registering user with `icacls`; paths must be absolute ASCII and the port 1-65535.
 Per-user and interactive like the two above. The task runs a wrapper `synapsed-run.cmd` that SETS
 `SYNAPSE_HOME`, `SYNAPSE_ADDR` (loopback only, checked) and `SYNAPSE_LAUNCHER_ROLES` (empty until the launch

@@ -5,9 +5,10 @@
 //! from another home claims that role, so the roster epoch runs ahead of the epoch the lane's own home
 //! cached in `sessions/<role>.json`, and the lane's channel then exits superseded with its mail queued.
 //!
-//! Read-only on both sides: the cached epoch is read from the file (its token is never read into a
-//! message), and the roster is read with `synapse list` under the LANE'S OWN home and no `--role`, so
-//! this check cannot itself claim anything.
+//! The cached epoch is read from the file (its token is never read into a message). The roster is read
+//! with `synapse list --role agentlife-reader` from the pilot home (O27): `list` requires a role and acting
+//! as one can claim it, so a role that exists only for reading is used, never the lane's. It sees only the
+//! roles it was granted See on: an unlisted role is unknown, not offline.
 
 use serde_json::Value;
 use std::path::Path;
@@ -27,6 +28,25 @@ pub fn cached_epoch(home: &Path, role: &str) -> Result<Option<u64>, String> {
         .and_then(Value::as_u64)
         .map(Some)
         .ok_or_else(|| format!("{} has no numeric epoch", path.display()))
+}
+
+/// The role that exists only to read the roster (O27); the PM provisions it and its See grants.
+pub const READER_ROLE: &str = "agentlife-reader";
+
+/// The roster read: `synapse list` as [`READER_ROLE`] from the `pilot` home, never starting a daemon.
+/// `Err` when that home holds no identity for it, because acting as a missing role would create its keys.
+pub fn reader_command(pilot: &Path) -> Result<std::process::Command, String> {
+    if !pilot.join("roles").join(READER_ROLE).is_dir() {
+        return Err(format!(
+            "reader role {READER_ROLE} is not provisioned in {}",
+            pilot.display()
+        ));
+    }
+    let mut c = std::process::Command::new("synapse");
+    c.args(["list", "--role", READER_ROLE])
+        .env("SYNAPSE_HOME", pilot)
+        .env("SYNAPSE_NO_AUTOSTART", "1");
+    Ok(c)
 }
 
 /// The line `start` prints and logs, and whether it is a warning: the two epochs side by side, and a
@@ -117,6 +137,24 @@ pub fn should_reclaim(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_roster_is_read_only_as_a_provisioned_reader_role() {
+        let d = tempfile::tempdir().unwrap();
+        let e = reader_command(d.path()).unwrap_err();
+        assert!(e.contains("not provisioned"), "{e}");
+        std::fs::create_dir_all(d.path().join("roles").join(READER_ROLE)).unwrap();
+        let c = reader_command(d.path()).unwrap();
+        let args: Vec<_> = c.get_args().collect();
+        assert_eq!(args, ["list", "--role", READER_ROLE]);
+        let env: Vec<_> = c.get_envs().collect();
+        assert!(env
+            .iter()
+            .any(|(k, v)| *k == "SYNAPSE_NO_AUTOSTART" && v.is_some()));
+        assert!(env
+            .iter()
+            .any(|(k, v)| *k == "SYNAPSE_HOME" && *v == Some(d.path().as_os_str())));
+    }
 
     #[test]
     fn online_is_read_for_the_role_and_an_unlisted_role_is_none() {
