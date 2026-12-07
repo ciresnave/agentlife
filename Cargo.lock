@@ -39,12 +39,12 @@ dependencies = [
 
 [[package]]
 name = "agentlife"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
  "agentlife-launcher",
  "jiff 1.1.0",
  "lane-restart",
- "lane-state 0.38.2",
+ "lane-state 0.38.3",
  "persistant",
  "serde",
  "serde_json",
@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "agentlife-launcher"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
- "lane-state 0.38.2",
+ "lane-state 0.38.3",
  "serde",
  "serde_json",
  "tempfile",
@@ -1081,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-run"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -1637,12 +1637,12 @@ dependencies = [
 
 [[package]]
 name = "lane-restart"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
  "hmac",
- "lane-state 0.38.2",
+ "lane-state 0.38.3",
  "portable-pty",
  "rustix",
  "serde",
@@ -1669,7 +1669,7 @@ dependencies = [
 
 [[package]]
 name = "lane-state"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
  "jiff 1.1.0",
  "rustix",
@@ -2082,13 +2082,13 @@ dependencies = [
 
 [[package]]
 name = "pin-plan"
-version = "0.38.2"
+version = "0.38.3"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs8"
@@ -2484,7 +2484,7 @@ dependencies = [
 
 [[package]]
 name = "runner-lint"
-version = "0.38.2"
+version = "0.38.3"
 dependencies = [
  "saphyr",
 ]
@@ -2716,9 +2716,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
