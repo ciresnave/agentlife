@@ -66,7 +66,9 @@ mod win {
                 .append(true)
                 .open(&self.log)
             {
-                let _ = writeln!(f, "{line}");
+                // One write per line: `writeln!` writes the newline separately, and a concurrent
+                // appender can land between the two.
+                let _ = f.write_all(format!("{line}\n").as_bytes());
             }
         }
     }
@@ -264,7 +266,8 @@ mod win {
             ctx.log(&format!("acquired after {waited}s wait"));
         }
         // Uncontended crash: the mutex object died with its last handle, only the lockfile remembers.
-        if let Some(h) = &holder_before {
+        // Read it now that we hold the mutex: a holder we waited for removed it on a clean exit.
+        if let Ok(h) = &std::fs::read_to_string(&ctx.lock) {
             if let Some(stale) = lock_pid(h) {
                 if !pid_alive(stale) {
                     let msg = format!(
@@ -288,12 +291,13 @@ mod win {
         ctx.log(&format!("DONE exit={code} : {cmd_str}"));
 
         let _ = std::fs::remove_file(&ctx.lock);
+        // Logged before the release, so the next holder's lines cannot come before it.
+        ctx.log("released");
         // SAFETY: same thread that acquired it.
         unsafe {
             ReleaseMutex(mutex);
             CloseHandle(mutex);
         }
-        ctx.log("released");
         code
     }
 }

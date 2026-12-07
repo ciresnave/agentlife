@@ -44,6 +44,9 @@ check "B waited for A (>= 2 s)" "[ $((b1 - b0)) -ge 2 ]"
 check "log shows WAIT then 'acquired after'" "grep -q 'WAIT — GPU lock held by' '$LOG' && grep -q 'acquired after' '$LOG'"
 ra=$(grep -n '\[A v3.*released' "$LOG" | head -1 | cut -d: -f1); rb=$(grep -n '\[B v3.*RUN:' "$LOG" | head -1 | cut -d: -f1)
 check "A released before B ran" "[ -n '$ra' ] && [ -n '$rb' ] && [ $ra -lt $rb ]"
+check "a waiter after a clean exit reclaims nothing" "! grep -q RECLAIMED '$LOG'"
+# concurrent writers must not glue two lines together (one write per line)
+check "every log line is one whole line" "! grep -Evq '^[0-9]{4}-[0-9T:.Z-]+ \[' '$LOG' && ! grep -Eq '.[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z \[' '$LOG'"
 
 # 3. nesting: an inner gpu-run under an outer one passes through, no deadlock
 : > "$LOG"

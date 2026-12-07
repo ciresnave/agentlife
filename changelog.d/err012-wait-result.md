@@ -1,3 +1,5 @@
 kind: patch
 ---
-The launcher now reads the result of `wait_for_daemon` and stops instead of connecting if it is false, so a connect can never start a bare `synapsed`. The result cannot be false today (no poll limit), so behaviour is unchanged. Clears the one ERR-012 portfolio finding (read from the CI run at ded19f5). Checked with `cargo clippy --workspace --all-targets -- -D warnings`.
+`gpu-run`: a waiter no longer logs `RECLAIMED stale GPU lock from DEAD pid` after the holder it waited for exited cleanly (the lockfile was read before the wait; it is read again once the mutex is held), and two processes can no longer glue log lines together (one write per line; `released` is logged before the release). Both were seen on 2026-12-07 with the installed exe. The harness now checks both.
+
+The launcher now reads the result of `wait_for_daemon` and stops instead of connecting if it is false. It cannot be false today, so behaviour is unchanged; this clears the one ERR-012 portfolio finding read from the CI run at ded19f5.
