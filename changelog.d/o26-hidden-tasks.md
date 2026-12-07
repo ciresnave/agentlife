@@ -8,3 +8,5 @@ Ending a task now leaves the program the runner started running (docs/TASKS.md).
 `lane-restart start` reads the Synapse roster as the dedicated role `agentlife-reader` (from the pilot
 home) instead of running `synapse list` without `--role`, which the CLI refuses, so the epoch check never
 compared (O27). Until that role is provisioned the ledger says so.
+
+ROADMAP O28 records that launcher 0.37.0 (client rc.266) was refused `unauthorized` by daemon rc.280 and 0.38.1 was not; the cause is unproven.
