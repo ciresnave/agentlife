@@ -920,11 +920,15 @@ fn run_launcher(init_store: bool, once: bool, clear: Vec<String>) -> ExitCode {
     };
     // Never let `Daemon::connect` start a bare `synapsed` (no SYNAPSE_LAUNCHER_ROLES): wait for
     // the daemon's own task to bring it up, and say so in the log every 30 s.
-    svc::wait_for_daemon(&home, None, std::time::Duration::from_secs(5), |n| {
+    let up = svc::wait_for_daemon(&home, None, std::time::Duration::from_secs(5), |n| {
         if n.is_multiple_of(6) {
             log("waiting for synapsed to be up (the launcher never starts it)");
         }
     });
+    if !up {
+        // Not reachable with no poll limit; connecting here could start a bare daemon.
+        return fail("synapsed is not up".into());
+    }
     let source = match svc::SynapseSource::connect(&home) {
         Ok(s) => s.with_wake_dir(state_dir.clone()),
         Err(e) => return fail(e),
