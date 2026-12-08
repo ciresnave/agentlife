@@ -1,4 +1,4 @@
-# Patent sweep: agentlife 0.29.60 @ ae50a09 (addendum for 0.30, 2026-11-16, no new search)
+# Patent sweep: agentlife 0.38.4 @ 46d0764 (re-sweep of 2026-12-08; first sweep 0.29.60, 2026-10-31)
 
 Date: 2026-10-31; Run by: agentlife lane, Claude Sonnet 5.5; Method: AI-assisted web search of patents.google.com results and claim reading with `tools/patent-claims.py`. **A due-diligence read, NOT legal advice and NOT a freedom-to-operate opinion.** It is **thin**: one search per idea, the first page of results each, claims read for seven patents. Nothing here says the project is clear of any patent; it says what was looked at, and what was not.
 
@@ -84,3 +84,42 @@ None *as read*. That is a statement about seven patents and about claim text, no
 | Native `gpu-run` exe: a named-mutex wrapper with a lockfile and log (0.30.72) | none of the eight | NOT searched; the protocol is a port of the baracuda/fuel `gpu-run.ps1`, itself a named mutex around a command |
 
 For the next sweep: one query each for the idle-threshold learning (query shape like 5 and 7: `patent software agent idle threshold learned per agent soft stop restart on message`) and for GPU job serialization by a named mutex; repeat the UNREAD list above; and re-check the manifest version against this file's first line (CodeRipper rule WSP-013).
+
+## Re-sweep for 0.38 (2026-12-08)
+
+Run by: agentlife lane, Claude Sonnet 5.5; same method and the same limits as above (thin; one query per idea; not legal advice). This replaces "version line covered: 0.29" with **0.38** for the ideas listed here and above; ideas 1 to 8 were **not searched again**.
+
+### Ideas added
+
+9. **Idle soft stop from a per-lane learned quiet time** (a verdict rule only; nothing stops a lane on it yet).
+10. **GPU job serialization** by one named mutex around a command, with a lock file and a log.
+11. **Wake-at registry:** a stopped agent's declared wake times are copied to a file and a launcher starts it when due, under per-role and overall caps.
+12. **Compaction-stall detection:** a live agent whose newest transcript ends in a compaction summary with no assistant entry after it for a fixed time is reported.
+6 (searched now for the first time). The signed soft/hard stop marker.
+
+### Queries (Google Patents through the web-search tool, `patents.google.com` only, 2026-12-08)
+
+- 9: `patent software agent idle threshold learned per agent suspend and restart on incoming message`
+- 10: `patent serializing GPU jobs across processes named mutex wrapper lock file log`
+- 6: `patent signed stop marker distinguishes intentional shutdown from idle stop to decide whether to restart process`
+- 11: `patent stopped software agent registers wake time external scheduler restarts agent at wake time with rate limits`
+- 12: `patent detect stalled language model agent by transcript log ending in context summary with no further response while process alive`
+
+### Hits (all claims as printed by `tools/patent-claims.py`; status is Google Patents', not the official record)
+
+| # | patent | title | assignee | status | claim(s) read | overlap | our difference | verdict |
+|---|---|---|---|---|---|---|---|---|
+| 8 | US12719671B1 | Consent chain certification | Individual | Active | all 20 | a recorded consent bound to a hash | independent claims 1, 12, 15 need identity verification artifacts, an intent strength score from user interaction patterns, a consent certificate and a signature token for later data transfers; ours has none of these | outside as read |
+| 9 | US5627977A | Trainable user interface translator | Orchid Systems | Expired (fee) | all | watches a host program's prompts | translates a first user interface into a second one on a client computer after training; ours renders no second interface | outside as read |
+| 10 | US10338962B2 | Metrics to control throttling and swapping in a message processing system | Microsoft | Expired (fee) | all 20 | predicts idle time and acts on a threshold | claims 1, 8, 16 move an idle process instance to secondary storage based on system workload; ours moves no instance, and ends a session that has a written restart specification | outside as read |
+| 11 | US9542235B2 | Process-safe read/write locks | Ivanti | Active | all 15 | named kernel lock objects across processes | claims 1 and 8 need two mutual exclusion objects plus a counted set of read event objects; ours is one mutex with no readers | outside as read |
+| 12 | US20080010490A1 | Job Scheduler | Oracle | Active (published application) | all 23 | scheduled work started by a timer | independent claims 1, 9, 19 need a timer master in an application-server cluster that is reassigned after a crash; ours is one local launcher | outside as read |
+| 13 | US6052779A | Automatic wake-up of systems in a data processing network | Lenovo | Expired (lifetime) | all 12 | scheduled wake-up by a controller | wakes client computers to boot from a server before a user's target time; ours starts a local process at a time the agent itself wrote | outside as read |
+
+### Seen and UNREAD
+
+US6144989A, WO1999066381A2, CN110543945A, US20150067665A1 (idea 9); US8368701B2, US20100110089A1, US9633407B2, US8321872B2 (idea 10); CN102135059A and the other vehicle idle-stop results (idea 6, apparently off subject by title); US11640305B2, US20040216098A1 (idea 11); US20260111708A1, WO2025221751A1 (idea 12). The UNREAD list of 2026-10-31 stays unread except US12719671 and US5627977, read above.
+
+### Needs review (to the PM)
+
+None *as read*.
