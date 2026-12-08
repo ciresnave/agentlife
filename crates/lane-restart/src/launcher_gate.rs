@@ -8,7 +8,7 @@
 //!   body `<pid> <start secs>`), so a launcher start and a restore never spawn at once. Held from the
 //!   caps check to the end of the start, which also makes the caps check race-free.
 //! * **Caps**, counted from `restart.log`: spawns by launcher callers in the last hour (per role
-//!   and overall) and in the last day (per role). Only a row where a spawn was *attempted* counts:
+//!   only) and in the last day (per role). Only a row where a spawn was *attempted* counts:
 //!   refusals, `already-running`, `held-for-memory` and `lock-held` never consume budget.
 //! * **The memory floor** `agentlife restore` holds (`free_ram_floor_gb`, same file and variable).
 //!
@@ -23,13 +23,11 @@ use std::path::{Path, PathBuf};
 
 /// OverMind policy section 2 rule 6 (proposals, not measurements): spawns per role per hour.
 pub const MAX_SPAWNS_PER_ROLE_PER_HOUR: usize = 3;
-/// OverMind policy section 2 rule 6: spawns across all roles per hour.
-pub const MAX_SPAWNS_PER_HOUR: usize = 24;
-/// A per-role daily bound. The policy names none; this number is the lane's proposal, awaiting the
-/// PM's (3 an hour is the burst allowance, this is the "keeps coming back all day" alarm).
-pub const MAX_SPAWNS_PER_ROLE_PER_DAY: usize = 8;
+/// A per-role daily bound (CireSnave 2026-12-08: 24; 3 an hour is the burst allowance). There is no
+/// cap across all roles (same ruling); the memory floor and `restore.lock` still apply.
+pub const MAX_SPAWNS_PER_ROLE_PER_DAY: usize = 24;
 /// PM ruling 2026-11-26 (jds-kt): a start left at the dialog spends the DAILY cap only while it is younger than this
-/// or a `settle` row says its session ran (`docs/LAUNCHER-CAP-DESIGN.md` A1). The hourly caps always count it.
+/// or a `settle` row says its session ran (`docs/LAUNCHER-CAP-DESIGN.md` A1). The hourly cap always counts it.
 pub const SETTLE_SECS: i64 = 10 * 60;
 /// The ledger `kind` of a row saying whether a started session ran (`ran`), keyed by `signal_id`.
 pub const SETTLE_KIND: &str = "settle";
@@ -76,15 +74,14 @@ const START_KIND: &str = "start";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CapHit {
     RolePerHour,
-    OverallPerHour,
     RolePerDay,
 }
 
 impl CapHit {
-    /// The vocabulary-A reason code: the two hourly caps are the policy's one `rate`.
+    /// The vocabulary-A reason code: the hourly cap is the policy's `rate`.
     pub fn reason(self) -> &'static str {
         match self {
-            CapHit::RolePerHour | CapHit::OverallPerHour => "rate",
+            CapHit::RolePerHour => "rate",
             CapHit::RolePerDay => "rate-daily",
         }
     }
@@ -96,10 +93,6 @@ impl std::fmt::Display for CapHit {
             CapHit::RolePerHour => write!(
                 f,
                 "{MAX_SPAWNS_PER_ROLE_PER_HOUR} launcher spawns of this role in the last hour"
-            ),
-            CapHit::OverallPerHour => write!(
-                f,
-                "{MAX_SPAWNS_PER_HOUR} launcher spawns across all roles in the last hour"
             ),
             CapHit::RolePerDay => write!(
                 f,
@@ -113,7 +106,6 @@ impl std::fmt::Display for CapHit {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct SpawnCounts {
     pub role_hour: usize,
-    pub all_hour: usize,
     pub role_day: usize,
 }
 
@@ -152,14 +144,13 @@ pub fn count_spawns(rows: &[Row], role: &str, now: Timestamp) -> SpawnCounts {
         .filter_map(|r| r.signal_id.as_deref())
         .collect();
     for r in rows.iter().filter(|r| is_launcher_spawn(r)) {
-        let mine = r.role == role;
-        if r.timestamp > hour {
-            c.all_hour += 1;
-            if mine {
-                c.role_hour += 1;
-            }
+        if r.role != role {
+            continue;
         }
-        if mine && r.timestamp > day && spends_daily(r, now, &settled_ran) {
+        if r.timestamp > hour {
+            c.role_hour += 1;
+        }
+        if r.timestamp > day && spends_daily(r, now, &settled_ran) {
             c.role_day += 1;
         }
     }
@@ -170,9 +161,6 @@ pub fn count_spawns(rows: &[Row], role: &str, now: Timestamp) -> SpawnCounts {
 pub fn check_caps(counts: &SpawnCounts) -> Result<(), CapHit> {
     if counts.role_hour >= MAX_SPAWNS_PER_ROLE_PER_HOUR {
         return Err(CapHit::RolePerHour);
-    }
-    if counts.all_hour >= MAX_SPAWNS_PER_HOUR {
-        return Err(CapHit::OverallPerHour);
     }
     if counts.role_day >= MAX_SPAWNS_PER_ROLE_PER_DAY {
         return Err(CapHit::RolePerDay);
@@ -440,32 +428,31 @@ mod tests {
     #[test]
     fn only_a_launcher_spawn_inside_the_window_counts() {
         let rows = vec![
-            row("a", 10, Some(L), Some(true)), // counts: role, hour, day
+            row("a", 10, Some(L), Some(true)),           // counts: hour, day
             row("a", 30 * 60 / 10, Some(L), Some(true)), // 3 h ago: day only
-            row("b", 5, Some(L), Some(true)),  // other role: overall only
-            row("a", 5, Some(L), Some(false)), // refusal: nothing
-            row("a", 5, Some(L), None),        // a row from before 0.15.13: nothing
+            row("b", 5, Some(L), Some(true)),            // other role: nothing
+            row("a", 5, Some(L), Some(false)),           // refusal: nothing
+            row("a", 5, Some(L), None),                  // a row from before 0.15.13: nothing
             row("a", 5, Some("launcher:someone-else"), Some(true)), // not a launcher record
-            row("a", 5, Some("pm"), Some(true)), // the PM's own start: not launcher budget
-            row("a", 25 * 60, Some(L), Some(true)), // 25 h ago: outside the day
+            row("a", 5, Some("pm"), Some(true)),         // the PM's own start: not launcher budget
+            row("a", 25 * 60, Some(L), Some(true)),      // 25 h ago: outside the day
         ];
         let c = count_spawns(&rows, "a", now());
         assert_eq!(
             c,
             SpawnCounts {
                 role_hour: 1,
-                all_hour: 2,
                 role_day: 2
             }
         );
     }
 
-    // docs/LAUNCHER-CAP-DESIGN.md tests 1-3 and 6 (PM ruling jds-kt: 8 a day, 10 min settle).
+    // docs/LAUNCHER-CAP-DESIGN.md tests 1-3 and 6 (10 min settle; 24 a day).
     #[test]
     fn a_dialog_stuck_start_older_than_the_settle_window_is_hourly_but_not_daily() {
         let r = start_row("a", 11, "s1", "started:awaiting-dialog", None);
         let c = count_spawns(&[r], "a", now());
-        assert_eq!((c.role_hour, c.all_hour, c.role_day), (1, 1, 0));
+        assert_eq!((c.role_hour, c.role_day), (1, 0));
     }
 
     #[test]
@@ -492,12 +479,12 @@ mod tests {
     }
 
     #[test]
-    fn eight_sessions_that_ran_refuse_the_ninth_but_eight_stuck_ones_do_not() {
-        let ran: Vec<Row> = (0..8)
+    fn a_full_day_of_sessions_that_ran_refuses_the_next_but_stuck_ones_do_not() {
+        let ran: Vec<Row> = (0..MAX_SPAWNS_PER_ROLE_PER_DAY)
             .map(|i| {
                 start_row(
                     "a",
-                    100 + i,
+                    100 + i as i64,
                     &format!("r{i}"),
                     "started:started",
                     Some(true),
@@ -506,11 +493,11 @@ mod tests {
             .collect();
         let c = count_spawns(&ran, "a", now());
         assert_eq!(check_caps(&c), Err(CapHit::RolePerDay));
-        let stuck: Vec<Row> = (0..8)
+        let stuck: Vec<Row> = (0..MAX_SPAWNS_PER_ROLE_PER_DAY)
             .map(|i| {
                 start_row(
                     "a",
-                    100 + i,
+                    100 + i as i64,
                     &format!("d{i}"),
                     "started:awaiting-dialog",
                     None,
@@ -586,18 +573,18 @@ mod tests {
     }
 
     #[test]
-    fn the_overall_cap_and_the_ninth_in_a_day_are_refused() {
-        assert_eq!(MAX_SPAWNS_PER_HOUR, 24);
-        let eleven = SpawnCounts {
-            all_hour: MAX_SPAWNS_PER_HOUR - 1,
+    fn only_the_per_role_caps_refuse_and_the_daily_one_is_24() {
+        assert_eq!(MAX_SPAWNS_PER_ROLE_PER_DAY, 24);
+        // 100 other roles' spawns in the hour are not this role's budget
+        let others: Vec<Row> = (0..100)
+            .map(|i| row(&format!("r{i}"), 5, Some(L), Some(true)))
+            .collect();
+        assert_eq!(check_caps(&count_spawns(&others, "a", now())), Ok(()));
+        let under = SpawnCounts {
+            role_day: MAX_SPAWNS_PER_ROLE_PER_DAY - 1,
             ..Default::default()
         };
-        assert_eq!(check_caps(&eleven), Ok(()));
-        let twelve = SpawnCounts {
-            all_hour: MAX_SPAWNS_PER_HOUR,
-            ..Default::default()
-        };
-        assert_eq!(check_caps(&twelve), Err(CapHit::OverallPerHour));
+        assert_eq!(check_caps(&under), Ok(()));
         let day = SpawnCounts {
             role_day: MAX_SPAWNS_PER_ROLE_PER_DAY,
             ..Default::default()

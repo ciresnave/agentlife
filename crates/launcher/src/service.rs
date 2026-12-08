@@ -543,7 +543,7 @@ mod tests {
             text.starts_with("[FINDING] launch-cap-hit ref=r1 "),
             "{text}"
         );
-        assert!(text.contains("8-per-role-per-day"), "{text}");
+        assert!(text.contains("24-per-role-per-day"), "{text}");
         cap_rig_cycle(&mut e, &r, &b, "r1:c", day0 + 86_400 + 5);
         assert_eq!(b.notices.borrow().len(), 2, "a new UTC day sends again");
     }

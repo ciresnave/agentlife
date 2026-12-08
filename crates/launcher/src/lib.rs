@@ -24,9 +24,8 @@ pub const REPLAY_WINDOW_SECS: i64 = 300;
 /// Rows older than this are dropped.
 pub const PRUNE_SECS: i64 = 24 * 3600;
 const HOUR_SECS: i64 = 3600;
-/// Rule 6: spawns per role and overall in the last hour.
+/// Rule 6: spawns per role in the last hour (no cap across roles: CireSnave 2026-12-08).
 pub const RATE_PER_ROLE: usize = 3;
-pub const RATE_OVERALL: usize = 24;
 /// Rule 5: consecutive spawns without the role having been seen online.
 pub const NO_CLAIM_BOUND: u32 = 3;
 /// R7: consecutive `already-running` answers without the role seen online.
@@ -42,8 +41,8 @@ pub const DAILY_CAP_REASON: &str = "rate-daily";
 /// How long a mail signal refused by the daily cap stays refused before it is cleared, so the daemon raises
 /// it again. The engine cannot see when the cap frees up (`lane-restart` counts it), so it asks again.
 pub const DAILY_CAP_RETRY_SECS: i64 = 3600;
-/// The cap number the mail names (`launcher_gate::MAX_SPAWNS_PER_ROLE_PER_DAY`, PM ruling 2026-11-26).
-pub const DAILY_CAP_BASIS: &str = "8-per-role-per-day";
+/// The cap number the mail names (`launcher_gate::MAX_SPAWNS_PER_ROLE_PER_DAY`, CireSnave 2026-12-08).
+pub const DAILY_CAP_BASIS: &str = "24-per-role-per-day";
 /// How many of the role's latest outcomes the mail lists.
 pub const CAP_MAIL_OUTCOMES: usize = 8;
 /// The store's schema; a store with a newer one is refused, never rewritten.
@@ -403,21 +402,17 @@ impl<'a> Engine<'a> {
         self.data.requests.retain(|r| now - r.at < PRUNE_SECS);
     }
 
-    /// What rule 6 reads, as log text: `role n/3, overall n/24` (which cap a `rate` refusal hit).
+    /// What rule 6 reads, as log text: `role n/3` (the count behind a `rate` refusal).
     pub fn rate_text(&self, now: i64, role: &str) -> String {
-        format!(
-            "role {}/{RATE_PER_ROLE}, overall {}/{RATE_OVERALL}",
-            self.spawns_last_hour(now, Some(role)),
-            self.spawns_last_hour(now, None)
-        )
+        format!("role {}/{RATE_PER_ROLE}", self.spawns_last_hour(now, role))
     }
 
-    fn spawns_last_hour(&self, now: i64, role: Option<&str>) -> usize {
+    fn spawns_last_hour(&self, now: i64, role: &str) -> usize {
         self.data
             .requests
             .iter()
             .filter(|r| now - r.at < HOUR_SECS && r.counts_spawn())
-            .filter(|r| role.is_none_or(|x| r.role == x))
+            .filter(|r| r.role == role)
             .count()
     }
 
@@ -494,9 +489,7 @@ impl<'a> Engine<'a> {
             return self.refuse(row, "no-claim", Status::Transient, sig);
         }
         // Rule 6.
-        if self.spawns_last_hour(now, Some(&sig.role)) >= RATE_PER_ROLE
-            || self.spawns_last_hour(now, None) >= RATE_OVERALL
-        {
+        if self.spawns_last_hour(now, &sig.role) >= RATE_PER_ROLE {
             return self.refuse(row, "rate", Status::Transient, sig);
         }
         // Rule 7.
@@ -865,10 +858,7 @@ note: — lane: agentlife (agentlife-launcher)",
                 }
                 Status::Transient => {
                     let over = match reason.as_str() {
-                        "rate" => {
-                            self.spawns_last_hour(now, Some(&role)) < RATE_PER_ROLE
-                                && self.spawns_last_hour(now, None) < RATE_OVERALL
-                        }
+                        "rate" => self.spawns_last_hour(now, &role) < RATE_PER_ROLE,
                         "no-grant" => self.dir.granted(&role),
                         "registry-unreadable" => self.dir.lane(&role) != Lane::Unavailable,
                         "no-claim" => self

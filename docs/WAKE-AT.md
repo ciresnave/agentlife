@@ -26,7 +26,7 @@ that made it (delete the line, re-run `assert-idle`, the entry is gone).
 reads `wakes.json`). Each cycle, for each due wake the launcher builds a synthetic signal
 `{role, signal_id: "<role>:wake-<wake_utc compact>", attempt: 1, epoch: "wake"}` and runs it through the SAME
 `Engine::handle` as a mail signal, so it inherits: unknown/closed-on-purpose refusal (a hard stop or park is not woken), the
-per-role 3/h, overall 24/h and 8/day caps, the no-claim bound (rule 5), the grant (rule 7) and `Intent` crash safety.
+per-role 3/h and 24/day caps, the no-claim bound (rule 5), the grant (rule 7) and `Intent` crash safety.
 Differences, all in one place: rule 7b (sender allowlist) is skipped for a wake (no sender); the result is NOT posted to
 Synapse (there is no signal to answer; the row is marked posted at once).
 

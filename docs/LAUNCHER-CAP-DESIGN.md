@@ -1,5 +1,7 @@
 # Launcher spawn caps: design note (PM FINDING `jds-hu`; PM reads this before any code)
 
+**Superseded numbers (CireSnave 2026-12-08):** the daily cap is 24 per role (was 8) and the cap across all roles is removed; 3 per role per hour stays. The text below records the 2026-11-26 design as written.
+
 Status: DESIGN ONLY, nothing built. Read at `origin/main` 80ace5d (0.30.87). "READ" = read in source at that ref; "REPORTED" = stated by the PM or in the HANDOFF, not re-measured here.
 
 ## The problem (REPORTED)
