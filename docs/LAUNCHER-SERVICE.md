@@ -79,7 +79,7 @@ the plan is frozen and asked about; with 0.15.3 a stopped lane is not in it.
 | Synapse access and the bearer session | `synapsed-client` | **not usable: see Blockers** |
 | Mechanism: start one lane by role, `--model sonnet`, reports one of 8 results | AgentLife | `lane-restart start` (0.15.0-0.15.2) covers the spec/duplicate path; since 0.15.13 the launcher path also holds `restore.lock`, the caps and the memory floor (not run against a real lane) |
 | Consent: standing grant for rule 7 | AgentLife (M5) + CireSnave ruling | **unbuilt; board 216** |
-| Policy numbers (caps 3/24 per hour, no-claim 3, replay 5 min) | OverMind | proposals, unmeasured |
+| Policy numbers (caps 3 per role per hour and 24 per role per day, no-claim 3, replay 5 min) | OverMind | proposals, unmeasured |
 
 ## Identity
 
@@ -235,7 +235,7 @@ What went wrong first, in the order it was found (each cost a cycle; the fixes a
 
 For a launcher caller, `lane-restart start` applies these after every spec refusal and before anything
 spawns, in this order: `restore.lock` (`failed: lock-held`), the caps (`refused: rate` at 3 spawns of a role
-or 24 overall in the last hour; `refused: rate-daily` at 8 of a role in the last day, a proposal), the
+in the last hour; `refused: rate-daily` at 24 of a role in the last day; no cap across all roles, CireSnave 2026-12-08), the
 memory floor (`failed: held-for-memory`). A gate that cannot be read fails closed (`store-unavailable`,
 `config-unreadable`, `restore-lock-unavailable`). Caps are counted from `restart.log` rows where a launcher
 caller's `start` set `spawned: true`; refusals and non-spawns consume nothing. Each `start` row carries
@@ -243,7 +243,7 @@ caller's `start` set `spawned: true`; refusals and non-spawns consume nothing. E
 exclude each other. Not run against a real lane.
 
 **Daily cap and the settle row (PM ruling 2026-11-26, `docs/LAUNCHER-CAP-DESIGN.md`).** The hourly caps and rule 5 count every
-attempt; the per-role DAILY cap (8) counts only sessions that ran. A `start` row carries `ran`: `true` for `started:started`,
+attempt; the per-role DAILY cap (24) counts only sessions that ran. A `start` row carries `ran`: `true` for `started:started`,
 `false` for `failed:spawn-failed`, absent for a start left at the dialog and for rows from before the field (these count as they did).
 A dialog-stuck start spends the daily cap for 10 minutes (`SETTLE_SECS`), then stops spending it unless the launcher wrote a `settle`
 row (kind `settle`, `ran: true`, same `signal_id`) when it saw the role online (once per start, `Source::settle`; a failed write is
