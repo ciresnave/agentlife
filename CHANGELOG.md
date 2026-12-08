@@ -2,6 +2,14 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.39.0 — **BREAKING**: launcher daily cap 24 per role; the all-roles hourly cap is removed
+
+CireSnave, 2026-12-08: "Raise the daily cap to 24 per role.  Keep the per role hourly limit but remove the other hourly limit."
+The per-role daily cap goes from 8 to 24 and the 24-per-hour cap across all roles is gone, in both the engine and
+`lane-restart start`. 3 per role per hour, the no-claim bound, grants, the memory floor and `restore.lock` are unchanged.
+Removed: `RATE_OVERALL`, `MAX_SPAWNS_PER_HOUR`, `CapHit::OverallPerHour`, `SpawnCounts::all_hour`. The rate log text is now
+`role n/3`. Live only once the launcher and `lane-restart` are rebuilt and installed.
+
 ## 0.38.4 — patch
 
 `gpu-run`: a waiter no longer logs `RECLAIMED stale GPU lock from DEAD pid` after the holder it waited for exited cleanly (the lockfile was read before the wait; it is read again once the mutex is held), and two processes can no longer glue log lines together (one write per line; `released` is logged before the release). Both were seen on 2026-12-07 with the installed exe. The harness now checks both.
