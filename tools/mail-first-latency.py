@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Reads lane transcripts under ~/.claude/projects: first-prompt -> first synapse channel event, for mail-started sessions. Run: python -I tools/mail-first-latency.py (cwd ~/.claude/projects). Read-only.
 import os
 import json,glob,sys,datetime as D

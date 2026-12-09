@@ -1,1 +1,0 @@
-- `lane-new` and `lane-provision` print the `synapse access grant ... see` line the launcher needs before it can wake the lane (printed, not run; ROADMAP O18).

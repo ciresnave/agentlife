@@ -1,4 +1,4 @@
-# Patent sweep: agentlife 0.38.4 @ 46d0764 (re-sweep of 2026-12-08; first sweep 0.29.60, 2026-10-31)
+# Patent sweep: agentlife 0.38.4 @ 46d0764, version line 0.39 noted at 0de125a (0.39.0 changed launcher cap numbers only, idea 7; no new search was run for it) (re-sweep of 2026-12-08; first sweep 0.29.60, 2026-10-31)
 
 Date: 2026-10-31; Run by: agentlife lane, Claude Sonnet 5.5; Method: AI-assisted web search of patents.google.com results and claim reading with `tools/patent-claims.py`. **A due-diligence read, NOT legal advice and NOT a freedom-to-operate opinion.** It is **thin**: one search per idea, the first page of results each, claims read for seven patents. Nothing here says the project is clear of any patent; it says what was looked at, and what was not.
 
