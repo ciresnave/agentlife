@@ -161,6 +161,9 @@ fn run_target(
         )
     };
     ctx.out(&report.render(apply));
+    if !report.failed() {
+        ctx.out(&crate::lane_new::see_grant_note(&role));
+    }
     if apply {
         let steps: Vec<String> = report
             .rows

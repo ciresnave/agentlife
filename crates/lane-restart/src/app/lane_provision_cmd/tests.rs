@@ -136,6 +136,10 @@ fn the_pm_dry_run_prints_the_plan_and_writes_nothing_and_a_bad_apply_is_refused(
         out.contains(&format!("repeat the same role with: --apply --plan {plan}")),
         "{out}"
     );
+    assert!(
+        out.contains("--action see --object agent:bitman@ciresnave"),
+        "{out}"
+    );
     assert!(!r.state_dir.join("bitman.mcp.json").exists());
     assert!(rows(&r.state_dir).is_empty(), "a dry run logs nothing");
     // apply with a wrong plan: refused, recorded, nothing written
