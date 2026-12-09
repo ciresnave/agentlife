@@ -219,10 +219,10 @@ fn unknown_closed_and_invalid_roles_never_reach_the_mechanism() {
     assert_eq!(m.n(), 1);
 }
 
-// (e) the 4th spawn for one role in an hour is refused:rate; the 13th overall too; refusals and
-// replays consume nothing
+// (e) the 4th spawn for one role in an hour is refused:rate; other roles are not held by it;
+// refusals and replays consume nothing
 #[test]
-fn rate_caps_bound_spawns_per_role_and_overall() {
+fn the_rate_cap_bounds_spawns_per_role_only() {
     let (io, m, d) = (Mem::new(), started(), Dir::new());
     let mut e = open(&io, &m, &d);
     // a role seen online between launches, so rule 5 does not interfere
@@ -243,24 +243,19 @@ fn rate_caps_bound_spawns_per_role_and_overall() {
         RATE_PER_ROLE,
         "the refusal did not call the mechanism"
     );
-    // overall cap: other roles fill it up to 12, the 13th is refused
-    for k in 0..(RATE_OVERALL - RATE_PER_ROLE) {
+    // no cap across roles: well past the old 24 an hour, other roles still start
+    for k in 0..30 {
         let role = format!("r{k}");
         assert_eq!(
             got(&e.handle(&sig(&role, 1, 1), 300 + k as i64)).0,
             Outcome::Started
         );
     }
-    assert_eq!(
-        got(&e.handle(&sig("last", 1, 1), 400)),
-        res(Outcome::Refused, "rate")
-    );
 }
 
-// a rate refusal names which cap and the counts (2026-11-21: "refused:rate" hid that it was the
-// overall cap, not the role's)
+// a rate refusal logs the role's own count
 #[test]
-fn the_rate_text_names_the_role_and_overall_counts() {
+fn the_rate_text_names_the_role_count() {
     let (io, m, d) = (Mem::new(), started(), Dir::new());
     let mut e = open(&io, &m, &d);
     for k in 0..2u64 {
@@ -269,11 +264,7 @@ fn the_rate_text_names_the_role_and_overall_counts() {
             .unwrap();
     }
     let _ = e.handle(&sig("other", 1, 1), 110);
-    assert_eq!(RATE_OVERALL, 24);
-    assert_eq!(
-        e.rate_text(200, "fuel"),
-        format!("role 2/{RATE_PER_ROLE}, overall 3/{RATE_OVERALL}")
-    );
+    assert_eq!(e.rate_text(200, "fuel"), format!("role 2/{RATE_PER_ROLE}"));
 }
 
 // (f) after the window frees a slot the service clears the role itself
@@ -522,7 +513,7 @@ fn already_running_and_held_for_memory_do_not_consume_the_budget() {
     for i in 0..10u64 {
         let _ = e.handle(&sig("fuel", i, 1), 10 + i as i64);
     }
-    assert_eq!(e.spawns_last_hour(100, None), 0);
+    assert_eq!(e.spawns_last_hour(100, "fuel"), 0);
     assert_eq!(e.data().roles["fuel"].spawns_since_online, 0);
 }
 
