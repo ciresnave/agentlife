@@ -156,6 +156,10 @@ fn a_pm_dry_run_prints_the_plan_and_writes_and_logs_nothing() {
         out.contains("to act, repeat the same role, repo and model with: --apply --plan "),
         "{out}"
     );
+    assert!(
+        out.contains("--action see --object agent:zetafish@ciresnave"),
+        "{out}"
+    );
     assert_eq!(listing(&state), before, "a dry run changed the state dir");
     assert!(rows(&state).is_empty(), "a dry run is not recorded");
 }
@@ -174,6 +178,7 @@ fn apply_without_a_plan_is_refused_and_recorded_as_failed_and_not_acted() {
     assert!(failed(code));
     let (out, _) = c.captured();
     assert!(out.contains("--apply needs --plan"), "{out}");
+    assert!(!out.contains("access grant"), "{out}");
     let logged = rows(&state);
     assert_eq!(logged.len(), 1, "{logged:?}");
     assert!(

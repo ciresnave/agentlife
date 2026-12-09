@@ -50,6 +50,9 @@ pub(super) fn run(ctx: &mut Ctx, role: String, apply: bool, plan: Option<String>
         crate::lane_provision::run(&roots, host.as_deref(), &role, false, now)
     };
     ctx.out(&report.render_as("lane-provision", "the same role", apply));
+    if !report.failed() {
+        ctx.out(&crate::lane_new::see_grant_note(&role));
+    }
     if apply {
         let steps: Vec<String> = report
             .rows

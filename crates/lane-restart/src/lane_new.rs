@@ -149,6 +149,17 @@ pub struct Report {
     pub plan: Option<String>,
 }
 
+/// The grant the launcher needs before it can wake `role` (ROADMAP O18; docs/LAUNCHER-SERVICE.md
+/// section 6). Printed, never run: granting is the account holder's act, and nothing here can read it
+/// back, so the text does not call the lane wakeable.
+pub(crate) fn see_grant_note(role: &str) -> String {
+    format!(
+        "NOT yet confirmed wakeable: the launcher needs a `see` grant on {role}. The account holder runs \
+         this (not run here), then the PM confirms it:\n  synapse access grant --role <account holder> \
+         --to agentlife-launcher@ciresnave --action see --object agent:{role}@ciresnave\n"
+    )
+}
+
 impl Report {
     pub fn failed(&self) -> bool {
         self.rows.iter().any(|r| r.status == Status::Fail)
