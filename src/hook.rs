@@ -51,6 +51,10 @@ pub trait HookEnv {
     fn start_time(&self, pid: u32) -> Option<u64>;
     /// Image names above `pid`, nearest first, lower-case and without `.exe`.
     fn ancestor_images(&self, pid: u32) -> Vec<String>;
+    /// The same walk as `ancestor_images`, with pids and start times, for the log of a skip.
+    fn ancestor_chain(&self, _pid: u32) -> String {
+        String::new()
+    }
     fn var(&self, name: &str) -> Option<String>;
     fn now(&self) -> Timestamp;
 }
@@ -280,9 +284,13 @@ fn session_start(ctx: &Ctx, input: &HookInput, source: Option<&str>) -> Result<O
     }
     let ancestors = ctx.env.ancestor_images(claude);
     if ancestors.iter().any(|a| a == "claude") {
-        return Ok(Outcome::Skipped(
-            "child session: another claude is above this one".into(),
-        ));
+        // The chain says WHICH process was taken for the outer claude: this skip has failed CI
+        // (runs 43134324065, 46226722247) with nothing in the log to say why.
+        return Ok(Outcome::Skipped(format!(
+            "child session: another claude is above this one (claude {claude}@{}; above: {})",
+            ctx.env.start_time(claude).unwrap_or_default(),
+            ctx.env.ancestor_chain(claude)
+        )));
     }
     let flags = parse_claude_cli_flags(&cmdline);
     let start = ctx.env.start_time(claude);
@@ -689,6 +697,20 @@ impl HookEnv for RealEnv {
         out
     }
 
+    fn ancestor_chain(&self, pid: u32) -> String {
+        let mut out = Vec::new();
+        let mut cur = pid;
+        for _ in 0..16 {
+            let Some((ppid, name)) = self.parents.parent_of(cur) else {
+                break;
+            };
+            let start = self.parents.start_time_of(ppid).unwrap_or_default();
+            out.push(format!("{} {ppid}@{start}", norm_image(&name)));
+            cur = ppid;
+        }
+        out.join(" < ")
+    }
+
     fn var(&self, name: &str) -> Option<String> {
         std::env::var(name).ok()
     }
@@ -708,6 +730,19 @@ mod tests {
 
     fn t(min: u32) -> Timestamp {
         Timestamp::from_utc(2026, 10, 7, 1, min as i8, 0).unwrap()
+    }
+
+    #[test]
+    fn the_ancestor_chain_names_each_process_above_with_its_pid_and_start() {
+        let env = RealEnv {
+            parents: SnapshotParents::from_entries(&[
+                (1, None, "claude.exe", 10),
+                (2, Some(1), "bash.exe", 20),
+                (3, Some(2), "claude.exe", 30),
+            ]),
+        };
+        assert_eq!(env.ancestor_chain(3), "bash 2@20 < claude 1@10");
+        assert_eq!(env.ancestor_chain(1), "");
     }
 
     #[test]
