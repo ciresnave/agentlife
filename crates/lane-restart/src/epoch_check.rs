@@ -49,6 +49,18 @@ pub fn reader_command(pilot: &Path) -> Result<std::process::Command, String> {
     Ok(c)
 }
 
+/// The O22(a) claim: `synapse claim` with the lane's `home` for the role's keys and the `pilot` home for the
+/// daemon's announce file. Without `SYNAPSE_DAEMON_HOME` the CLI reads a stale `synapsed.json` copy in the lane home
+/// and reports that the daemon is not running (synapse#409). Never starts a daemon.
+pub fn claim_command(home: &Path, pilot: &Path, role: &str) -> std::process::Command {
+    let mut c = std::process::Command::new("synapse");
+    c.args(["claim", "--role", role])
+        .env("SYNAPSE_HOME", home)
+        .env("SYNAPSE_DAEMON_HOME", pilot)
+        .env("SYNAPSE_NO_AUTOSTART", "1");
+    c
+}
+
 /// The line `start` prints and logs, and whether it is a warning: the two epochs side by side, and a
 /// warning when the roster is ahead of (or merely different from) the cache.
 pub fn note(role: &str, cached: Option<u64>, roster: Option<u64>) -> (String, bool) {
@@ -137,6 +149,20 @@ pub fn should_reclaim(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_claim_uses_the_lane_home_for_keys_and_the_pilot_home_for_the_daemon() {
+        let c = claim_command(Path::new("lane-home"), Path::new("pilot-home"), "x");
+        let args: Vec<_> = c.get_args().collect();
+        assert_eq!(args, ["claim", "--role", "x"]);
+        let env: std::collections::HashMap<_, _> = c
+            .get_envs()
+            .map(|(k, v)| (k.to_str().unwrap(), v.unwrap().to_str().unwrap()))
+            .collect();
+        assert_eq!(env["SYNAPSE_HOME"], "lane-home");
+        assert_eq!(env["SYNAPSE_DAEMON_HOME"], "pilot-home");
+        assert_eq!(env["SYNAPSE_NO_AUTOSTART"], "1");
+    }
 
     #[test]
     fn the_roster_is_read_only_as_a_provisioned_reader_role() {

@@ -2,6 +2,10 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.39.3 — fix: the launcher's role reclaim can reach the daemon
+
+The launcher's automatic role reclaim now passes `SYNAPSE_DAEMON_HOME` (the pilot home) to `synapse claim`, with `SYNAPSE_NO_AUTOSTART=1`. Without it the CLI read a stale daemon announce file in the lane home and the claim failed with "synapsed is not running" (3 failed reclaims of one role in the ledger, 2026-12-10; synapse#409). Verified by a unit test on the command's environment; not run against the live daemon.
+
 ## 0.39.2 — lock: serde 1.0.230
 
 Lock: serde, serde_core, serde_derive 1.0.229 -> 1.0.230 (serde_derive 1.0.229 is yanked); `cargo clippy --workspace --all-targets --locked` is clean on Windows. ROADMAP O27 marked verified live.
