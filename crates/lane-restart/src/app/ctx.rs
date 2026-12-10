@@ -315,8 +315,8 @@ impl Ctx {
         match &self.role_claim {
             Some(f) => f(home, role),
             None => {
-                let mut c = std::process::Command::new("synapse");
-                c.args(["claim", "--role", role]).env("SYNAPSE_HOME", home);
+                let pilot = self.lane_new_roots()?.pilot_home;
+                let c = crate::epoch_check::claim_command(home, &pilot, role);
                 crate::lane_new_host::run_limited(c, CLAIM_TIMEOUT).map(|_| ())
             }
         }
