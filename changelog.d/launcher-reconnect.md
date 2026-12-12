@@ -1,3 +1,0 @@
-kind: launcher survives a Synapse daemon restart
----
-`agentlife launcher` built its daemon handle once at startup, so after `synapsed` was replaced it kept sending the old instance's cached session token and every call was refused `unauthorized`. On 2026-12-12 no lane was woken from 03:56Z until the task was restarted by hand. After a lost session the launcher now finds and proves the daemon again (`SynapseSource::reconnect`); a new instance gets a fresh claim, the same instance's refusal stands. Checked by hand against a scratch `synapsed` 6.0.0-rc.292 restarted under a running source: the old handle answered `unauthorized` while `session_ok` still said ok, and worked again after `reconnect`.
