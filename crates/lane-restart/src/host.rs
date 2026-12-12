@@ -159,6 +159,10 @@ fn redeliver_request_path(home: &std::path::Path, role: &str) -> std::path::Path
     home.join(format!("redeliver-{safe}.request"))
 }
 
+fn is_dev_channels_dialog(handler_id: &str) -> bool {
+    handler_id.contains("dev-channel")
+}
+
 /// Right after the host answers a dev-channels dialog, and before the lane's first prompt: ask the adapter to write
 /// the lane's unacked mail again (H1, `docs/MAIL-BEFORE-FIRST-TURN.md`). `None` for any other dialog; otherwise the
 /// host-log line. A failure is that line, never a failed start.
@@ -166,7 +170,7 @@ fn request_redeliver_after_answer(
     handler_id: &str,
     target: Option<&SynapseTarget>,
 ) -> Option<String> {
-    if !handler_id.contains("dev-channel") {
+    if !is_dev_channels_dialog(handler_id) {
         return None;
     }
     let Some(t) = target else {
@@ -188,6 +192,79 @@ fn request_redeliver_after_answer(
             Err(e) => format!("REDELIVER not requested: {}: {e}", path.display()),
         },
     )
+}
+
+/// How long a running Synapse adapter has to consume the redeliver request before the lane is called deaf. It polls
+/// every few seconds once Claude has initialized it (measured first delivery since 2026-12-08: p90 6.9 s).
+const CHANNEL_CONSUME_WAIT: Duration = Duration::from_secs(90);
+
+/// Waits `wait`, then calls `on_deaf` if nothing consumed `request`.
+fn watch_channel(
+    request: std::path::PathBuf,
+    wait: Duration,
+    on_deaf: impl FnOnce(String) + Send + 'static,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        if request.exists() {
+            on_deaf(format!(
+                "the Synapse adapter has not consumed {} after {} s",
+                request.display(),
+                wait.as_secs()
+            ));
+        }
+    })
+}
+
+/// The one-line notice for a lane whose Synapse channel is not running (compact [NOTICE] format).
+fn deaf_channel_notice(now: &str, role: &str) -> String {
+    format!("[NOTICE] topic=synapse-channel-deaf affects={role} when={now} action=restart-lane")
+}
+
+/// Logs a deaf channel and tells the notify role. Nothing is restarted: the lane may be working.
+fn report_deaf_channel(
+    state_dir: &std::path::Path,
+    role: &str,
+    notify_role: &str,
+    transport: notify::Transport,
+    host_log: &std::path::Path,
+    why: &str,
+) {
+    let now = lane_state::timestamp::Timestamp::now().to_rfc3339();
+    append_host_log(host_log, &format!("[{now}] CHANNEL-DEAF {why}"));
+    let text = deaf_channel_notice(&now, role);
+    send_notice(
+        "CHANNEL-DEAF",
+        &now,
+        state_dir,
+        notify_role,
+        transport,
+        host_log,
+        &text,
+    );
+}
+
+/// Sends `text` to the notify role and logs the outcome to the host log under `label`. Never fails the host.
+fn send_notice(
+    label: &str,
+    now: &str,
+    state_dir: &std::path::Path,
+    notify_role: &str,
+    transport: notify::Transport,
+    host_log: &std::path::Path,
+    text: &str,
+) {
+    let sent = match transport {
+        notify::Transport::Broker => {
+            notify::notify_role(notify::broker_addr(), state_dir, notify_role, text).map(|_| ())
+        }
+        notify::Transport::Synapse => notify::enqueue(state_dir, notify_role, text).map(|_| ()),
+    };
+    let line = match sent {
+        Ok(()) => format!("[{now}] {label} notice sent to {notify_role}"),
+        Err(e) => format!("[{now}] {label} notice to {notify_role} FAILED: {e}"),
+    };
+    append_host_log(host_log, &line);
 }
 
 /// True when the screen holds exactly one non-blank line and it is a dialog footer
@@ -1569,6 +1646,25 @@ pub fn run(role: &str, child_argv: &[String]) -> std::io::Result<HostOutcome> {
                     ),
                 );
             }
+            if let Some(t) = redeliver_target
+                .as_ref()
+                .filter(|_| is_dev_channels_dialog(&answered.handler_id))
+            {
+                let (state_dir, role, log) = (
+                    crate::state_dir(),
+                    role_for_answered.clone(),
+                    log_path_for_answered.clone(),
+                );
+                let (notify_role, transport) = notify_for_answered.clone();
+                // Detached: a host that ends first takes the watch with it, and has nothing to report.
+                watch_channel(
+                    redeliver_request_path(&t.home, &t.role),
+                    CHANNEL_CONSUME_WAIT,
+                    move |why| {
+                        report_deaf_channel(&state_dir, &role, &notify_role, transport, &log, &why)
+                    },
+                );
+            }
             if let Some(folder) = &answered.resolved_folder {
                 record_folder_trust_answer(
                     &crate::state_dir(),
@@ -1681,20 +1777,15 @@ fn record_folder_trust_answer(
         host_log.to_path_buf(),
     );
     std::thread::spawn(move || {
-        let sent = match transport {
-            notify::Transport::Broker => {
-                notify::notify_role(notify::broker_addr(), &state_dir, &notify_role, &text)
-                    .map(|_| ())
-            }
-            notify::Transport::Synapse => {
-                notify::enqueue(&state_dir, &notify_role, &text).map(|_| ())
-            }
-        };
-        let line = match sent {
-            Ok(()) => format!("[{now}] FOLDER-TRUST notice sent to {notify_role}"),
-            Err(e) => format!("[{now}] FOLDER-TRUST notice to {notify_role} FAILED: {e}"),
-        };
-        append_host_log(&host_log, &line);
+        send_notice(
+            "FOLDER-TRUST",
+            &now,
+            &state_dir,
+            &notify_role,
+            transport,
+            &host_log,
+            &text,
+        );
     });
 }
 
@@ -2958,6 +3049,72 @@ mod tests {
             0
         );
         assert!(note.unwrap().starts_with("REDELIVER requested"), "logged");
+    }
+
+    // ROADMAP O22(b): a lane whose Synapse server failed at startup sits idle and deaf. A running adapter consumes
+    // the redeliver request, so a request still there after the wait means the channel is not running.
+    #[test]
+    fn a_redeliver_request_nobody_consumed_is_reported_as_a_deaf_channel() {
+        let d = tempfile::tempdir().unwrap();
+        let request = d.path().join("redeliver-launchtest.request");
+        std::fs::write(&request, b"").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        watch_channel(request, Duration::from_millis(20), move |why| {
+            tx.send(why).unwrap()
+        })
+        .join()
+        .unwrap();
+        let why = rx.try_recv().expect("reported");
+        assert!(why.contains("redeliver-launchtest.request"), "{why}");
+    }
+
+    #[test]
+    fn a_consumed_redeliver_request_reports_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        watch_channel(
+            d.path().join("redeliver-launchtest.request"),
+            Duration::from_millis(20),
+            move |why| tx.send(why).unwrap(),
+        )
+        .join()
+        .unwrap();
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_deaf_channel_is_logged_and_queued_for_the_notify_role() {
+        let d = tempfile::tempdir().unwrap();
+        let log = d.path().join("host.log");
+        report_deaf_channel(
+            d.path(),
+            "launchtest",
+            "pm",
+            notify::Transport::Synapse,
+            &log,
+            "the why",
+        );
+        let logged = std::fs::read_to_string(&log).unwrap();
+        assert!(logged.contains("CHANNEL-DEAF the why"), "{logged}");
+        assert!(
+            logged.contains("CHANNEL-DEAF notice sent to pm"),
+            "{logged}"
+        );
+        let mut sent = Vec::new();
+        notify::drain_outbox(d.path(), &mut |m| {
+            sent.push((m.to.clone(), m.text.clone()));
+            Ok(())
+        });
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, "pm");
+        assert!(
+            sent[0]
+                .1
+                .starts_with("[NOTICE] topic=synapse-channel-deaf affects=launchtest when="),
+            "{}",
+            sent[0].1
+        );
+        assert!(sent[0].1.ends_with(" action=restart-lane"), "{}", sent[0].1);
     }
 
     #[test]
