@@ -25,6 +25,7 @@
 //! `relay_chunk`'s own test for the property this claims.
 
 use crate::handlers::{self, HandlerSpec};
+use crate::mail_nudge;
 use crate::{approvals, notify};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use std::collections::HashSet;
@@ -192,6 +193,23 @@ fn request_redeliver_after_answer(
             Err(e) => format!("REDELIVER not requested: {}: {e}", path.display()),
         },
     )
+}
+
+/// Types `line` and, `submit_after` later, Enter, without holding the relay up.
+fn type_line(
+    writer: Arc<std::sync::Mutex<Box<dyn Write + Send>>>,
+    line: &'static str,
+    submit_after: Duration,
+) {
+    std::thread::spawn(move || {
+        let send = |bytes: &[u8]| {
+            let mut w = writer.lock().unwrap();
+            let _ = w.write_all(bytes).and_then(|()| w.flush());
+        };
+        send(line.as_bytes());
+        std::thread::sleep(submit_after);
+        send(b"\r");
+    });
 }
 
 /// How long a running Synapse adapter has to consume the redeliver request before the lane is called deaf. It polls
@@ -796,6 +814,7 @@ fn run_with_handlers_and_window(
         on_raw_io,
         None,
         None,
+        None,
     )
 }
 
@@ -823,6 +842,7 @@ fn run_with_handlers_and_window_watched(
     on_raw_io: impl Fn(&str, &[u8]) + Send + Sync + 'static,
     watch: Option<Arc<crate::watch::WatchHub>>,
     window_gate: Option<Arc<std::sync::atomic::AtomicBool>>,
+    mut nudge_mail: Option<mail_nudge::Watcher>,
 ) -> std::io::Result<HostOutcome> {
     let on_raw_io = Arc::new(on_raw_io);
     #[cfg(test)]
@@ -880,17 +900,39 @@ fn run_with_handlers_and_window_watched(
     // forever with a blank screen. `on_raw_io` records every read here so
     // a stuck run shows whether this thread ever received a single byte.
     let (input_flag, input_alive) = LiveFlag::new();
+    // When a person last typed, so the mail line is never put on top of a half-typed one.
+    let last_typed: Arc<std::sync::Mutex<Option<lane_state::timestamp::Timestamp>>> =
+        Arc::default();
     {
+        let last_typed = Arc::clone(&last_typed);
         let pty_writer = Arc::clone(&pty_writer);
         let on_raw_io = Arc::clone(&on_raw_io);
         std::thread::spawn(move || {
             let _alive = input_flag;
             let mut buf = [0u8; 4096];
+            let mut logged_key = false;
             loop {
                 match outer_input.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
                         on_raw_io("outer_stdin->child", &buf[..n]);
+                        if mail_nudge::is_typing(&buf[..n]) {
+                            // Which sequence was taken for a key, once: a terminal reply misread here
+                            // stops the mail line for good. Plain text is never logged.
+                            if buf[0] == 0x1b && !logged_key {
+                                logged_key = true;
+                                on_raw_io(
+                                    "host-note",
+                                    format!(
+                                        "input counted as typing: {:?}",
+                                        String::from_utf8_lossy(&buf[..n.min(24)])
+                                    )
+                                    .as_bytes(),
+                                );
+                            }
+                            *last_typed.lock().unwrap() =
+                                Some(lane_state::timestamp::Timestamp::now());
+                        }
                         let mut w = pty_writer.lock().unwrap();
                         if w.write_all(&buf[..n]).is_err() {
                             break;
@@ -1117,6 +1159,25 @@ fn run_with_handlers_and_window_watched(
                         format!("folder-trust dialog still present after {TRUST_MAX_RESENDS} resends, giving up").as_bytes(),
                     );
                     trust_recheck = None;
+                }
+            }
+        }
+        // ROADMAP O22(a): the launcher says this idle lane has mail.
+        if let Some(watcher) = nudge_mail.as_mut() {
+            let typed = *last_typed.lock().unwrap();
+            match watcher.tick(|| screen_text(&parser), typed) {
+                mail_nudge::Verdict::Nothing => {}
+                mail_nudge::Verdict::Skip(why) => on_raw_io(
+                    "host-note",
+                    format!("MAIL-NUDGE not typed: {why}").as_bytes(),
+                ),
+                mail_nudge::Verdict::Type => {
+                    on_raw_io("host-note", b"MAIL-NUDGE typed: the lane is idle with mail");
+                    type_line(
+                        Arc::clone(&pty_writer),
+                        mail_nudge::NUDGE_LINE,
+                        watcher.submit_after,
+                    );
                 }
             }
         }
@@ -1724,6 +1785,7 @@ pub fn run(role: &str, child_argv: &[String]) -> std::io::Result<HostOutcome> {
         },
         Some(watch_hub),
         None,
+        Some(mail_nudge::Watcher::new(crate::state_dir(), role)),
     )
 }
 
@@ -2942,6 +3004,84 @@ mod tests {
         assert!(outcome.child_exit_code.is_some());
     }
 
+    /// ROADMAP O22(a), end to end below `claude`: a request for an idle lane reaches the real child's stdin as
+    /// one submitted line.
+    #[test]
+    fn an_idle_lanes_mail_request_is_typed_into_the_real_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut st = crate::testing::state_at("alpha", "s", "Stop");
+        st.busy = false;
+        st.subagents_running = 0;
+        st.updated_at = lane_state::timestamp::Timestamp::now().plus_secs(-600);
+        std::fs::write(
+            dir.path().join("alpha.json"),
+            serde_json::to_string(&st).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(mail_nudge::request_path(dir.path(), "alpha"), "x").unwrap();
+        let child_argv = platform_child(
+            vec![
+                "cmd.exe".to_string(),
+                "/v:on".to_string(),
+                "/c".to_string(),
+                "set /p REPLY=waiting: & echo GOT:!REPLY:~0,42!:END".to_string(),
+            ],
+            "printf \"waiting: \"; read REPLY; printf 'GOT:%.42s:END\\n' \"$REPLY\"",
+        );
+        let outer_input = Cursor::new(if cfg!(windows) {
+            b"\x1b[1;1R".to_vec()
+        } else {
+            Vec::new()
+        });
+        struct Captured(Arc<Mutex<Vec<u8>>>);
+        impl Write for Captured {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let captured: Arc<Mutex<Vec<u8>>> = Arc::default();
+        let watcher = mail_nudge::Watcher::with_times(
+            dir.path().to_path_buf(),
+            "alpha",
+            Duration::from_millis(500),
+            Duration::from_millis(200),
+        );
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let out = Captured(Arc::clone(&captured));
+        std::thread::spawn(move || {
+            let outcome = run_with_handlers_and_window_watched(
+                "alpha",
+                &child_argv,
+                Vec::new(),
+                200,
+                25,
+                outer_input,
+                out,
+                |_| {},
+                |_| {},
+                STARTUP_WINDOW,
+                |_, _| {},
+                |_, _| {},
+                None,
+                None,
+                Some(watcher),
+            );
+            let _ = done_tx.send(outcome.map(|_| ()));
+        });
+        done_rx
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the child never got a submitted line")
+            .expect("the host failed");
+        let text = String::from_utf8_lossy(&captured.lock().unwrap()).into_owned();
+        let want = format!("GOT:{}:END", &mail_nudge::NUDGE_LINE[..42]);
+        assert!(text.contains(&want), "{text:?}");
+        assert!(!mail_nudge::request_path(dir.path(), "alpha").exists());
+    }
+
     #[test]
     fn a_footer_alone_is_told_from_a_dialog_with_a_body_and_from_a_blank_screen() {
         assert!(footer_only("\n\nEnter to confirm \u{b7} Esc to cancel\n"));
@@ -3273,6 +3413,7 @@ mod tests {
             },
             None,
             None,
+            None,
         )
         .expect("run failed");
         let notes = notes.lock().unwrap();
@@ -3338,6 +3479,7 @@ mod tests {
             on_raw_io,
             None,
             Some(gate),
+            None,
         )
         .expect("run_with_handlers_and_window_watched failed");
 
@@ -3389,6 +3531,7 @@ mod tests {
             on_raw_io,
             None,
             Some(gate),
+            None,
         )
         .expect("run_with_handlers_and_window_watched failed");
 
@@ -3455,6 +3598,7 @@ mod tests {
             on_raw_io,
             None,
             Some(gate),
+            None,
         )
         .expect("run_with_handlers_and_window_watched failed");
 
@@ -3540,6 +3684,7 @@ mod tests {
             on_raw_io,
             None,
             Some(gate),
+            None,
         )
         .expect("run_with_handlers_and_window_watched failed");
 
@@ -3590,6 +3735,7 @@ mod tests {
             on_raw_io,
             None,
             Some(gate),
+            None,
         )
         .expect("run_with_handlers_and_window_watched failed");
 

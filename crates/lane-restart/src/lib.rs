@@ -45,6 +45,7 @@ pub mod launch;
 pub mod launcher_gate;
 pub mod ledger;
 pub mod log;
+mod mail_nudge;
 pub mod marker;
 pub mod notify;
 pub mod peers_join;

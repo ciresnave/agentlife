@@ -168,6 +168,36 @@ fn a_pm_dry_run_prints_the_launch_changes_nothing_and_records_a_dry_run() {
     );
 }
 
+/// O22(a): a launcher start means the role has mail. A lane that is running but has been idle is not reading it,
+/// so the refusal leaves a request for the lane's host to say so. A person's start, or a lane that only just
+/// ended its turn, leaves nothing.
+#[test]
+fn a_launcher_start_of_an_idle_running_lane_asks_its_host_to_say_mail_is_waiting() {
+    for (caller, idle_secs, want) in [
+        ("launcher:agentlife-launcher", 600, true),
+        ("launcher:agentlife-launcher", 30, false),
+        ("pm", 600, false),
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        let (state, _) = fixture(d.path(), "alpha", "# h\n");
+        crate::app::test_fixtures::age_lane_state(&state, "alpha", idle_secs);
+        let calls = Rc::new(RefCell::new(0));
+        let mut c = ctx(&state, Some(caller), live_facts(), &calls);
+        let mut a = vec!["start", "--role", "alpha", "--reason", "o22a", "--json"];
+        if caller != "pm" {
+            a.extend(["--signal-id", "alpha:1"]);
+        }
+        let _ = run_with(&mut c, args(&a));
+        let (out, _) = c.captured();
+        assert!(out.contains("already-running"), "{out}");
+        assert_eq!(
+            state.join("mail-nudge-alpha.request").exists(),
+            want,
+            "{caller} idle {idle_secs}"
+        );
+    }
+}
+
 #[test]
 fn a_lane_that_is_already_running_is_refused_as_already_running() {
     let d = tempfile::tempdir().unwrap();
