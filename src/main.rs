@@ -772,6 +772,16 @@ fn run_launcher_clear(roles: &[String]) -> ExitCode {
     }
 }
 
+/// After a refused session: pick up a restarted daemon (`SynapseSource::reconnect`), saying so only
+/// when it is a new instance or cannot be reached.
+fn reconnect_synapse(source: &agentlife::launcher_service::SynapseSource, log: &dyn Fn(&str)) {
+    match source.reconnect() {
+        Ok(true) => log("synapsed restarted: connected to the new instance"),
+        Ok(false) => {}
+        Err(e) => log(&format!("cannot reconnect to synapsed: {e}")),
+    }
+}
+
 /// `agentlife launcher`: see `agentlife::launcher_service`. Exit 3 when another instance holds the
 /// lock, 1 on any other refusal to start.
 fn run_launcher(init_store: bool, once: bool, clear: Vec<String>) -> ExitCode {
@@ -989,6 +999,7 @@ fn run_launcher(init_store: bool, once: bool, clear: Vec<String>) -> ExitCode {
                         break ExitCode::FAILURE;
                     }
                     std::thread::sleep(Duration::from_secs(30));
+                    reconnect_synapse(&source, &log);
                     continue;
                 }
             }
@@ -1040,6 +1051,7 @@ fn run_launcher(init_store: bool, once: bool, clear: Vec<String>) -> ExitCode {
                 break ExitCode::FAILURE;
             }
             std::thread::sleep(Duration::from_secs(30));
+            reconnect_synapse(&source, &log);
             continue;
         }
         if once {

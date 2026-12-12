@@ -170,7 +170,10 @@ pub fn wait_for_daemon(
 
 /// The real daemon, as role [`LAUNCHER_ROLE`].
 pub struct SynapseSource {
-    daemon: synapsed_client::Daemon,
+    /// Bound to ONE daemon instance (its session cache is keyed by it); [`SynapseSource::reconnect`]
+    /// replaces it after a daemon restart.
+    daemon: std::cell::RefCell<synapsed_client::Daemon>,
+    home: PathBuf,
     /// The home's account: `/v1/send` wants `role@account` (measured on a scratch daemon
     /// 2026-10-17: a bare `pm` is `unknown_recipient`).
     account: String,
@@ -192,7 +195,8 @@ impl SynapseSource {
         let account = account_of(home)?;
         synapsed_client::Daemon::connect(home)
             .map(|daemon| SynapseSource {
-                daemon,
+                daemon: std::cell::RefCell::new(daemon),
+                home: home.to_path_buf(),
                 account,
                 notes: std::cell::RefCell::new(Vec::new()),
                 wake_dir: None,
@@ -200,12 +204,26 @@ impl SynapseSource {
             .map_err(|e| e.to_string())
     }
 
-    /// Holds a valid session for the role: the cached one, else a claim. The caller record is
-    /// written only after this succeeds.
+    /// Finds and proves the daemon again. A handle only knows the instance it connected to, so
+    /// after a daemon restart it keeps sending the old instance's token and every call is refused
+    /// `unauthorized` (2026-12-12: no lane was woken from 03:56Z). `Ok(true)`: a new instance, whose
+    /// next call claims the role afresh. `Ok(false)`: the same instance, so its refusal stands
+    /// (re-claiming could take the role from another holder). Never starts a daemon.
+    pub fn reconnect(&self) -> Result<bool, String> {
+        if !daemon_listening(&self.home) {
+            return Err("synapsed is not listening".into());
+        }
+        let fresh = synapsed_client::Daemon::connect(&self.home).map_err(|e| e.to_string())?;
+        let changed = fresh.instance_id() != self.daemon.borrow().instance_id();
+        *self.daemon.borrow_mut() = fresh;
+        Ok(changed)
+    }
+
     /// Sends one message to `to_role` as [`LAUNCHER_ROLE`]. `message_id` is the caller's, so a
     /// resend is a duplicate at the daemon, not a second copy.
     pub fn send(&self, to_role: &str, message_id: &str, text: &str) -> Result<(), String> {
         self.daemon
+            .borrow()
             .call(
                 LAUNCHER_ROLE,
                 "/v1/send",
@@ -219,8 +237,11 @@ impl SynapseSource {
             .map_err(|e| e.to_string())
     }
 
+    /// Holds a valid session for the role: the cached one, else a claim. The caller record is
+    /// written only after this succeeds.
     pub fn session_ok(&self) -> Result<(), SourceError> {
         self.daemon
+            .borrow()
             .session_info(LAUNCHER_ROLE)
             .map(|_| ())
             .map_err(map_error)
@@ -268,6 +289,7 @@ impl Source for SynapseSource {
     fn waiting(&self, wait_secs: u64) -> Result<Vec<Signal>, SourceError> {
         let reply = self
             .daemon
+            .borrow()
             .waiting(LAUNCHER_ROLE, wait_secs)
             .map_err(map_error)?;
         let (signals, skipped) = parse_signals(&reply);
@@ -291,6 +313,7 @@ impl Source for SynapseSource {
         let outcome = launch_outcome(r.outcome);
         let reason = (!r.reason.is_empty()).then_some(r.reason.as_str());
         self.daemon
+            .borrow()
             .launch_result(
                 LAUNCHER_ROLE,
                 &r.signal_id,
@@ -306,6 +329,7 @@ impl Source for SynapseSource {
 
     fn clear(&self, role: &str) -> Result<(), SourceError> {
         self.daemon
+            .borrow()
             .launch_clear(LAUNCHER_ROLE, role)
             .map(|_| ())
             .map_err(map_error)
@@ -313,6 +337,7 @@ impl Source for SynapseSource {
 
     fn online(&self) -> Result<BTreeSet<String>, SourceError> {
         self.daemon
+            .borrow()
             .call(LAUNCHER_ROLE, "/v1/list", None)
             .map(|v| parse_online(&v))
             .map_err(map_error)
@@ -321,6 +346,7 @@ impl Source for SynapseSource {
     fn senders_set(&self) -> Result<bool, SourceError> {
         let stats = self
             .daemon
+            .borrow()
             .call(LAUNCHER_ROLE, "/v1/stats", None)
             .map_err(map_error)?;
         parse_senders_set(&stats)
