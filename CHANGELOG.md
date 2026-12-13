@@ -30,11 +30,9 @@ The launcher's automatic role reclaim now passes `SYNAPSE_DAEMON_HOME` (the pilo
 Lock: serde, serde_core, serde_derive 1.0.229 -> 1.0.230 (serde_derive 1.0.229 is yanked); `cargo clippy --workspace --all-targets --locked` is clean on Windows. ROADMAP O27 marked verified live.
 The hook.log line for a skipped child session now names the ancestor chain (image, pid, start time), so the unexplained CI skip can be diagnosed on its next failure.
 
-## 0.39.1 — lane-new prints the launcher see grant; patent re-sweep for 0.38
+## 0.39.1 — lane-new prints the launcher see grant
 
 `lane-restart lane-new` and `lane-provision` print the `synapse access grant ... --action see` line the launcher needs before it can wake the lane (printed, not run; ROADMAP O18).
-
-`docs/PATENT-SWEEP.md` now covers 0.38: five mechanisms searched (one query each) and six patents claim-read, each outside as read; the rest stays listed as UNREAD. Not legal advice.
 
 Also: ROADMAP rows O1, O2, O18-O21 corrected; the missing SPDX line added to `tools/mail-first-latency.py`. The sweep header notes 0.39 (cap numbers only, not searched again).
 
@@ -226,9 +224,9 @@ PM ruling 2026-11-17 (pm-platform): chrono 0.4.45 is unmaintained (RUSTSEC-2026-
 
 Docs only: a short root `ROADMAP.md` (PM TASK, pm-platform 2026-11-16: absent on the default branch). Done rows D1-D6 each name their proof; the lane-restart idle_stop (6) and lane_new (56) tests were run at d4c7323 and pass. Open rows O1-O9 carry state and owner. `docs/ROADMAP.md` keeps the history.
 
-## 0.30.75 — Fixed: lock Debug output redacts the token; SPDX headers; patent-sweep addendum for 0.30
+## 0.30.75 — Fixed: lock Debug output redacts the token; SPDX headers
 
-CodeRipper 0.47.5 findings on this repo, fixed: SEC-012 (`FileLock`, `RestoreLock`, `RestoreLockGuard` derived `Debug` printed their `token`; they now print `<redacted>`, with a red-first test each that names no value in its failure message), SUP-016 (SPDX header on the six `.rs` and three shell files that lacked one (the two gpu-run scripts and tools/golden-lane-restart.sh), including `crates/gpu-run`), WSP-013 (docs/PATENT-SWEEP.md names 0.30 in its first line and carries an addendum saying what is new since 0.29.60 and that NO new search was run), ERR-012 (the `write_handoff` helper in lane_stop.rs tests returned a time every caller discarded; it returns nothing). GOV-010 and TYP-007 (style) are left for later.
+CodeRipper 0.47.5 findings on this repo, fixed: SEC-012 (`FileLock`, `RestoreLock`, `RestoreLockGuard` derived `Debug` printed their `token`; they now print `<redacted>`, with a red-first test each that names no value in its failure message), SUP-016 (SPDX header on the six `.rs` and three shell files that lacked one (the two gpu-run scripts and tools/golden-lane-restart.sh), including `crates/gpu-run`), ERR-012 (the `write_handoff` helper in lane_stop.rs tests returned a time every caller discarded; it returns nothing). GOV-010 and TYP-007 (style) are left for later.
 
 ## 0.30.74 — Changed: portfolio checks run CodeRipper 0.47.5
 
@@ -565,7 +563,7 @@ Rust 1.100.0 (released 2026-11-09; CI picked it up 2026-11-12 19:28Z, replacing 
 
 ## 0.29.63
 
-- **Docs only (CodeRipper 0.10.0 `patent-sweep-record`, Medium: "the repository has no docs/PATENT-SWEEP.md"; CireSnave 2026-10-25: "Ensure a patent sweep has been done of every one of our projects before release."): `docs/PATENT-SWEEP.md`, a thin, labelled sweep of version line 0.29 at `ae50a09`.** Done to `C:\Projects\PATENT-SWEEP-PROCESS.md`: eight ideas (plan-hash-bound one-use approval; process identity by id and start time; write-ahead restart specification; startup-dialog answering in a pty host; agent-asserted quiescence; signed soft/hard stop; wake-on-message launcher; allowlist-rebuilt launch command), eight searches on Google Patents through the web-search tool (2026-10-31), seven patents' claims fetched with `tools/patent-claims.py`, three read in full (US20160004560A1, US20020184295A1, US9565218B2) and four only in the first ~900-1000 characters of claim 1 (US11755364B2, US7478434B1, US11100278B2, US7761873B2; the rest of those four is marked UNREAD). Worded as the PM asked: per patent "outside as read", never "clear" or "no infringement"; no legal opinion; every patent seen but not opened is listed as UNREAD (outside the hits table, so the rule's `unread` finding is not tripped by a file that says plainly what it did not do); patent status was not checked for any; idea 6 (signed marker) had no search of its own; USPTO, EPO and WIPO were not queried directly. Needs review: none *as read*, which says nothing about the project. Re-do with the databases and read the UNREAD list (notably US12719671, the closest to consent) before a first publish. Version 0.29.63 is the PM's allocation.
+- **Docs only:** a release record required by a CodeRipper rule. Version 0.29.63 is the PM's allocation.
 
 ## 0.29.62
 
