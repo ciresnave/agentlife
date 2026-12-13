@@ -4,11 +4,16 @@
 //! mail, so a start refused `already-running` for a lane that has been idle leaves a request file, and that lane's
 //! host types one line into the session telling it to read its inbox. The host checks again before typing: a
 //! line submitted into a dialog, or on top of a person's half-typed one, is worse than a late message.
+//!
+//! ROADMAP O21(b): the same host also types one line when its own session compacted and then wrote nothing. No
+//! request is involved: a stalled lane may have no mail, so the launcher would never ask.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lane_state::timestamp::Timestamp;
+
+use crate::compaction_stall;
 
 /// How long the lane's last hook write must be behind the clock before it counts as idle.
 pub(crate) const IDLE_SECS: i64 = 300;
@@ -121,7 +126,48 @@ pub(crate) enum Verdict {
     Nothing,
     /// A request that must not be acted on now, with why. The request is gone; the launcher asks again.
     Skip(&'static str),
-    Type,
+    /// Type this line.
+    Type(&'static str),
+}
+
+/// What the host types at a lane that compacted and then wrote nothing (ROADMAP O21).
+pub(crate) const STALL_LINE: &str = "[lane-restart host] No reply since this session's context was compacted. Continue the work from the summary and your HANDOFF, and check your Synapse inbox.";
+
+/// ROADMAP O21(b): whether to type [`STALL_LINE`]. The transcript is the one named for the lane's recorded
+/// session, never a neighbour's. `busy` is not asked: a lane stalled mid-turn still reads busy.
+pub(crate) fn stall_verdict(
+    state_dir: &Path,
+    projects_root: &Path,
+    role: &str,
+    now: Timestamp,
+    screen: &str,
+    last_typed: Option<Timestamp>,
+    last_nudge: Option<Timestamp>,
+) -> Verdict {
+    let Ok(st) = lane_state::state::load(state_dir, role) else {
+        return Verdict::Nothing;
+    };
+    let transcript = projects_root
+        .join(compaction_stall::project_dir_name(&st.cwd))
+        .join(format!("{}.jsonl", st.session_id));
+    let Ok(tail) = compaction_stall::read_tail(&transcript) else {
+        return Verdict::Nothing;
+    };
+    let stalled = compaction_stall::stalled_secs(&tail, now)
+        .is_some_and(|s| s >= compaction_stall::STALL_AFTER_SECS);
+    if !stalled || last_nudge.is_some_and(|t| now.secs_since(t) < REPEAT_SECS) {
+        return Verdict::Nothing;
+    }
+    if st.subagents_running > 0 {
+        return Verdict::Skip("a subagent is running");
+    }
+    if last_typed.is_some_and(|t| now.secs_since(t) < REPEAT_SECS) {
+        return Verdict::Skip("someone typed at the keyboard");
+    }
+    if shows_a_dialog(screen) {
+        return Verdict::Skip("a dialog is on the screen");
+    }
+    Verdict::Type(STALL_LINE)
 }
 
 /// The host side. Consumes the request whatever the answer.
@@ -152,7 +198,7 @@ pub(crate) fn take_request(
     if shows_a_dialog(screen) {
         return Verdict::Skip("a dialog is on the screen");
     }
-    Verdict::Type
+    Verdict::Type(NUDGE_LINE)
 }
 
 /// What one running host needs to act on requests.
@@ -165,16 +211,24 @@ pub(crate) struct Watcher {
     pub(crate) submit_after: Duration,
     next: Instant,
     last_nudge: Option<Timestamp>,
+    /// `~/.claude/projects`, where the lane's transcript is; `None`: no stall look.
+    projects_root: Option<PathBuf>,
+    /// The stall look reads a transcript's end, so it runs on every twelfth pass (once a minute).
+    next_stall: Instant,
+    last_skip: Option<&'static str>,
 }
 
 impl Watcher {
     pub(crate) fn new(state_dir: PathBuf, role: &str) -> Self {
-        Self::with_times(
+        let mut watcher = Self::with_times(
             state_dir,
             role,
             Duration::from_secs(5),
             Duration::from_secs(1),
-        )
+        );
+        watcher.projects_root =
+            crate::paths::home_dir().map(|home| home.join(".claude").join("projects"));
+        watcher
     }
 
     pub(crate) fn with_times(
@@ -190,6 +244,9 @@ impl Watcher {
             submit_after,
             next: Instant::now() + every,
             last_nudge: None,
+            projects_root: None,
+            next_stall: Instant::now() + every,
+            last_skip: None,
         }
     }
 
@@ -203,21 +260,56 @@ impl Watcher {
             return Verdict::Nothing;
         }
         self.next = Instant::now() + self.every;
-        if !request_path(&self.state_dir, &self.role).exists() {
+        let now = Timestamp::now();
+        let verdict = if request_path(&self.state_dir, &self.role).exists() {
+            take_request(
+                &self.state_dir,
+                &self.role,
+                now,
+                &screen(),
+                last_typed,
+                self.last_nudge,
+            )
+        } else {
+            self.look_for_stall(now, screen, last_typed)
+        };
+        if matches!(verdict, Verdict::Type(_)) {
+            self.last_nudge = Some(now);
+        }
+        verdict
+    }
+
+    /// One stall look when it is due. A standing reason not to type is reported once, not every minute.
+    fn look_for_stall(
+        &mut self,
+        now: Timestamp,
+        screen: impl FnOnce() -> String,
+        last_typed: Option<Timestamp>,
+    ) -> Verdict {
+        let Some(root) = &self.projects_root else {
+            return Verdict::Nothing;
+        };
+        if Instant::now() < self.next_stall {
             return Verdict::Nothing;
         }
-        let now = Timestamp::now();
-        let verdict = take_request(
+        self.next_stall = Instant::now() + self.every * 12;
+        let verdict = stall_verdict(
             &self.state_dir,
+            root,
             &self.role,
             now,
             &screen(),
             last_typed,
             self.last_nudge,
         );
-        if verdict == Verdict::Type {
-            self.last_nudge = Some(now);
+        let skip = match verdict {
+            Verdict::Skip(why) => Some(why),
+            _ => None,
+        };
+        if skip.is_some() && skip == self.last_skip {
+            return Verdict::Nothing;
         }
+        self.last_skip = skip;
         verdict
     }
 }
@@ -268,12 +360,12 @@ mod tests {
         lane(d.path(), false, 0, 600);
         assert_eq!(take(d.path(), "> ", None, None), Verdict::Nothing);
         for (screen, typed, nudged, want) in [
-            ("> ", None, None, Verdict::Type),
+            ("> ", None, None, Verdict::Type(NUDGE_LINE)),
             (
                 "> ",
                 Some(NOW - 7200),
                 Some(NOW - REPEAT_SECS),
-                Verdict::Type,
+                Verdict::Type(NUDGE_LINE),
             ),
             (
                 "> ",
@@ -304,6 +396,94 @@ mod tests {
             take(d.path(), "> ", None, None),
             Verdict::Skip("the lane is not idle")
         );
+    }
+
+    #[test]
+    fn a_compaction_stall_is_typed_at_only_when_nothing_else_is_using_the_prompt() {
+        let d = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        lane(d.path(), true, 0, 900);
+        let st = lane_state::state::load(d.path(), "alpha").unwrap();
+        let dir = root
+            .path()
+            .join(crate::compaction_stall::project_dir_name(&st.cwd));
+        std::fs::create_dir_all(&dir).unwrap();
+        let summary = |age: i64| {
+            format!(
+                "{{\"type\":\"user\",\"isCompactSummary\":true,\"timestamp\":\"{}\"}}\n",
+                at(NOW - age).to_rfc3339()
+            )
+        };
+        let own = dir.join(format!("{}.jsonl", st.session_id));
+        let stall = |screen: &str, typed: Option<i64>, nudged: Option<i64>| {
+            stall_verdict(
+                d.path(),
+                root.path(),
+                "alpha",
+                at(NOW),
+                screen,
+                typed.map(at),
+                nudged.map(at),
+            )
+        };
+        // A neighbour's stalled transcript in the same project is not this lane's.
+        std::fs::write(dir.join("other.jsonl"), summary(900)).unwrap();
+        assert_eq!(stall("> ", None, None), Verdict::Nothing);
+        std::fs::write(&own, summary(599)).unwrap();
+        assert_eq!(stall("> ", None, None), Verdict::Nothing);
+        std::fs::write(&own, summary(600)).unwrap();
+        assert_eq!(stall("> ", None, None), Verdict::Type(STALL_LINE));
+        assert_eq!(stall("> ", None, Some(NOW - 60)), Verdict::Nothing);
+        assert_eq!(
+            stall("> ", Some(NOW - 100), None),
+            Verdict::Skip("someone typed at the keyboard")
+        );
+        assert_eq!(
+            stall("Enter to confirm", None, None),
+            Verdict::Skip("a dialog is on the screen")
+        );
+        lane(d.path(), true, 1, 900);
+        assert_eq!(
+            stall("> ", None, None),
+            Verdict::Skip("a subagent is running")
+        );
+    }
+
+    #[test]
+    fn the_running_watcher_types_at_a_stall_once() {
+        let d = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        lane(d.path(), true, 0, 900);
+        let st = lane_state::state::load(d.path(), "alpha").unwrap();
+        let dir = root
+            .path()
+            .join(crate::compaction_stall::project_dir_name(&st.cwd));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The watcher reads the real clock, so this summary is long past.
+        std::fs::write(
+            dir.join(format!("{}.jsonl", st.session_id)),
+            "{\"type\":\"user\",\"isCompactSummary\":true,\"timestamp\":\"2026-01-01T00:00:00Z\"}\n",
+        )
+        .unwrap();
+        let mut w = Watcher::with_times(
+            d.path().to_path_buf(),
+            "alpha",
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+        assert_eq!(w.tick(|| "> ".into(), None), Verdict::Nothing, "no root");
+        w.projects_root = Some(root.path().to_path_buf());
+        assert_eq!(
+            w.tick(|| "Esc to cancel".into(), None),
+            Verdict::Skip("a dialog is on the screen")
+        );
+        assert_eq!(
+            w.tick(|| "Esc to cancel".into(), None),
+            Verdict::Nothing,
+            "said once"
+        );
+        assert_eq!(w.tick(|| "> ".into(), None), Verdict::Type(STALL_LINE));
+        assert_eq!(w.tick(|| "> ".into(), None), Verdict::Nothing);
     }
 
     #[test]
