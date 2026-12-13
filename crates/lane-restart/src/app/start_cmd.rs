@@ -245,7 +245,24 @@ pub(super) fn run(ctx: &mut Ctx, args: StartArgs) -> ExitCode {
     };
     let mut plan = match start::plan_start(&state, &req, caller, &*facts) {
         Ok(p) => p,
-        Err(refusal) => return out.refuse(ctx, &refusal),
+        Err(refusal) => {
+            // O22(a): the launcher asks only for a role with mail; an idle running lane is not reading it.
+            if is_launcher
+                && !args.dry_run
+                && matches!(refusal, start::StartRefusal::AlreadyRunning)
+            {
+                match crate::mail_nudge::request_if_idle(&state, &args.role, facts.now()) {
+                    Ok(true) => ctx.errln(
+                        "lane-restart start: the lane is idle; asked its host to say mail is waiting",
+                    ),
+                    Ok(false) => {}
+                    Err(e) => ctx.errln(&format!(
+                        "lane-restart start: cannot ask the lane's host to say mail is waiting: {e}"
+                    )),
+                }
+            }
+            return out.refuse(ctx, &refusal);
+        }
     };
     if let Err(refusal) = disk_gate(ctx, "start") {
         out.finish(
