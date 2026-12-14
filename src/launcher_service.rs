@@ -710,12 +710,27 @@ impl LaneRestartMechanism {
     }
 }
 
+/// The `--reason` of a start the launcher makes, which the ledger keeps. A wake-at signal's id is
+/// `<role>:wake-<time>` (`lane_restart::wakes::signal_id`); any other id is a mail signal.
+fn start_reason(role: &str, signal_id: &str) -> &'static str {
+    let wake = signal_id
+        .strip_prefix(role)
+        .and_then(|r| r.strip_prefix(':'))
+        .is_some_and(|r| r.starts_with(lane_restart::wakes::SIGNAL_MARK));
+    if wake {
+        "wake-at time reached"
+    } else {
+        "wake on mail"
+    }
+}
+
 impl Mechanism for LaneRestartMechanism {
     fn start(&self, role: &str, model: &str, signal_id: &str) -> MechResult {
         use std::io::Read;
         use std::process::{Command, Stdio};
         let mut child = match Command::new(&self.exe)
-            .args(["start", "--role", role, "--reason", "wake on mail"])
+            .args(["start", "--role", role, "--reason"])
+            .arg(start_reason(role, signal_id))
             .args(["--model", model, "--signal-id", signal_id, "--json"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
