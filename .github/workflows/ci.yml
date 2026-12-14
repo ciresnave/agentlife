@@ -70,4 +70,4 @@ jobs:
   portfolio:
     permissions:
       contents: read
-    uses: ciresnave/coderipper/.github/workflows/portfolio.yml@467fd259d6d062cba4c5683d310f1a6f2b66e763 # coderipper commit 467fd259 (coderipper#375)
+    uses: ciresnave/coderipper/.github/workflows/portfolio.yml@1cd58cab303667e15a96095c6ffcf7a01828e15d # coderipper commit 1cd58cab (coderipper#402)

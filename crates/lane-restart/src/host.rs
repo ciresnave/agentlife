@@ -1171,13 +1171,9 @@ fn run_with_handlers_and_window_watched(
                     "host-note",
                     format!("MAIL-NUDGE not typed: {why}").as_bytes(),
                 ),
-                mail_nudge::Verdict::Type => {
-                    on_raw_io("host-note", b"MAIL-NUDGE typed: the lane is idle with mail");
-                    type_line(
-                        Arc::clone(&pty_writer),
-                        mail_nudge::NUDGE_LINE,
-                        watcher.submit_after,
-                    );
+                mail_nudge::Verdict::Type(line) => {
+                    on_raw_io("host-note", b"NUDGE typed");
+                    type_line(Arc::clone(&pty_writer), line, watcher.submit_after);
                 }
             }
         }
