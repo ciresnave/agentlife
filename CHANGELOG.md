@@ -2,6 +2,12 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.39.7 — Fixed
+
+The launcher now records `wake-at time reached`, not `wake on mail`, as the reason of a start made from the wake-at registry; a mail start is unchanged. ROADMAP O20 records the first real-lane wake (N=1, 2026-12-14).
+
+`scripts/rust-acl-stage2.ps1` is now one script for the whole of board 429 stage 2 (runner and AntSpawn CARGO_HOME, ACL backup, tighten, deny control, restore); dry run by default.
+
 ## 0.39.6 — a lane stalled after a context compaction is told to continue
 
 A lane's `lane-restart host` now types one line into its session when the transcript named for the lane's recorded session ends in a compact summary that nothing has answered for 10 minutes (ROADMAP O21(b); #303 only marked it in `status`). It looks once a minute and does not type while a dialog is on the screen, a subagent runs or someone typed in the last 30 minutes, and types at most once per 30 minutes. Only hosts started after the install do this. Verified with unit tests, red first; NOT seen on a real stall.
