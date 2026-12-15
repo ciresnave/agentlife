@@ -45,7 +45,3 @@ No file under `C:\rust` is owned by a runner or spawn account. Pins (`1.98.0`, w
 * A runner job that `cargo install`s a tool and runs it by name: it lands in its own `cargo-home\bin`, not on PATH.
 * A runner with a private `CARGO_HOME` no longer reads `C:\rust\.cargo\config.toml` (dev profile, `build-dir = C:/cb/...`).
 * AntSpawn jobs: they inherit the machine `CARGO_HOME` today. Step 2 is **not verified with a job** (that a task picks up the per-user value is inferred). The variable is per account, not per job; a per-job one belongs in AntSpawn's shim.
-
-## Not closed by this
-
-Runners that run as `cires` keep write access: `humboldt` and `humboldt-2` (running; private repo), and the scheduled task `gh-runner-baracuda-gpu`, which would start a runner for the **public** baracuda repo as `cires` (no such listener was running on 2026-12-14).
