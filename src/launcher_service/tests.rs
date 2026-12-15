@@ -1051,3 +1051,12 @@ fn a_start_notice_is_read_from_the_json_line_and_absent_means_none() {
     );
     assert_eq!(start_notice("not json"), None);
 }
+
+#[test]
+fn the_start_reason_says_whether_mail_or_a_wake_time_started_the_lane() {
+    let w = |s| start_reason("agentlife", s);
+    assert_eq!(w("agentlife:wake-20261214T071500Z"), "wake-at time reached");
+    assert_eq!(w("agentlife:2026-11-14T00:20:03.537553Z"), "wake on mail");
+    // another role's wake id is not this role's wake
+    assert_eq!(w("fuel:wake-20261214T071500Z"), "wake on mail");
+}
