@@ -68,7 +68,7 @@ fn live_lane() -> (tempfile::TempDir, PathBuf, PathBuf) {
 fn the_text_view_lists_the_live_role_with_its_handoff_and_the_spec_coverage() {
     let (_d, state, lane) = live_lane();
     let mut ctx = base(&state, &lane);
-    assert!(ok(run(&mut ctx, false, None, false)));
+    assert!(ok(run(&mut ctx, false, None, false, None)));
     let (out, err) = ctx.captured();
     assert_eq!(err, "");
     let lines: Vec<&str> = out.lines().collect();
@@ -95,7 +95,7 @@ fn an_empty_state_directory_has_no_roles_and_says_so_in_the_coverage_line() {
     let state = d.path().join("state");
     std::fs::create_dir_all(&state).unwrap();
     let mut ctx = base(&state, d.path());
-    assert!(ok(run(&mut ctx, false, None, false)));
+    assert!(ok(run(&mut ctx, false, None, false, None)));
     let out = ctx.captured().0;
     assert!(
         out.contains("launch specs: 0 of 0 role(s) have a complete one\n"),
@@ -108,7 +108,7 @@ fn an_empty_state_directory_has_no_roles_and_says_so_in_the_coverage_line() {
 fn json_puts_the_report_on_stdout_and_the_disk_line_on_stderr() {
     let (_d, state, lane) = live_lane();
     let mut ctx = base(&state, &lane);
-    assert!(ok(run(&mut ctx, true, None, false)));
+    assert!(ok(run(&mut ctx, true, None, false, None)));
     let (out, err) = ctx.captured();
     let v: serde_json::Value = serde_json::from_str(&out).expect(&out);
     assert_eq!(v["roles"][0]["role"], "alpha");
@@ -121,7 +121,7 @@ fn quiet_over_marks_a_role_quiet_longer_than_the_threshold_and_not_a_fresh_one()
     let (_d, state, lane) = live_lane();
     age_lane_state(&state, "alpha", 3600);
     let mut ctx = base(&state, &lane);
-    assert!(ok(run(&mut ctx, false, Some(120), false)));
+    assert!(ok(run(&mut ctx, false, Some(120), false, None)));
     assert!(
         ctx.captured().0.contains(" QUIET>120s"),
         "{}",
@@ -129,10 +129,10 @@ fn quiet_over_marks_a_role_quiet_longer_than_the_threshold_and_not_a_fresh_one()
     );
     // The control: the same lane with a threshold it has not passed, and with no threshold.
     let mut ctx = base(&state, &lane);
-    assert!(ok(run(&mut ctx, false, Some(86_400), false)));
+    assert!(ok(run(&mut ctx, false, Some(86_400), false, None)));
     assert!(!ctx.captured().0.contains("QUIET>"));
     let mut ctx = base(&state, &lane);
-    assert!(ok(run(&mut ctx, false, None, false)));
+    assert!(ok(run(&mut ctx, false, None, false, None)));
     assert!(!ctx.captured().0.contains("QUIET>"));
 }
 
@@ -141,7 +141,7 @@ fn peers_with_the_broker_transport_join_a_session_to_the_role_by_its_parent() {
     let (_d, state, lane) = live_lane();
     let mut ctx =
         base(&state, &lane).with_broker_peers(|| Ok(vec![peer("p1", 11), peer("p2", 22)]));
-    assert!(ok(run(&mut ctx, false, None, true)));
+    assert!(ok(run(&mut ctx, false, None, true, None)));
     let out = ctx.captured().0;
     assert!(out.contains("  peers: p1 \"hi\"\n"), "{out}");
     assert!(
@@ -154,7 +154,7 @@ fn peers_with_the_broker_transport_join_a_session_to_the_role_by_its_parent() {
 fn an_unreadable_broker_makes_every_role_unknown_never_no_peer() {
     let (_d, state, lane) = live_lane();
     let mut ctx = base(&state, &lane).with_broker_peers(|| Err("down".into()));
-    assert!(ok(run(&mut ctx, false, None, true)));
+    assert!(ok(run(&mut ctx, false, None, true, None)));
     let out = ctx.captured().0;
     assert!(out.contains("  peers: unknown\n"), "{out}");
     assert!(
@@ -174,7 +174,7 @@ fn peers_with_the_synapse_transport_is_moved_and_the_broker_is_never_asked() {
             seen.set(true);
             Ok(vec![])
         });
-    assert!(ok(run(&mut ctx, false, None, true)));
+    assert!(ok(run(&mut ctx, false, None, true, None)));
     let (out, err) = ctx.captured();
     assert_eq!(
         err,
@@ -190,7 +190,7 @@ fn a_role_whose_process_is_gone_is_reported_not_running() {
     let mut ctx = Ctx::capture(state.clone(), Ok(lane), None)
         .with_facts(RecordingFacts::new(&log()))
         .with_transport(Transport::Broker);
-    assert!(ok(run(&mut ctx, false, None, false)));
+    assert!(ok(run(&mut ctx, false, None, false, None)));
     let out = ctx.captured().0;
     let row = out.lines().find(|l| l.starts_with("alpha\t")).expect(&out);
     assert!(row.contains("\tCrashed\t"), "{row}");
@@ -215,7 +215,7 @@ fn the_command_line_reaches_it_through_run_with_and_a_bad_flag_does_not() {
         assert_eq!(out, "", "{bad:?}");
         assert!(err.starts_with("lane-restart status: "), "{err}");
         assert!(
-            err.contains("expected `status [--json] [--quiet-over <secs>] [--peers]`"),
+            err.contains("expected `status [--json] [--quiet-over <secs>] [--peers] [--verdict]`"),
             "{err}"
         );
     }

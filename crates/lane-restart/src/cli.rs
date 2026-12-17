@@ -57,6 +57,27 @@ struct Status {
     /// Positive whole seconds; given twice is an error (the default clap behaviour).
     #[arg(long, allow_hyphen_values = true, value_parser = positive_seconds)]
     quiet_over: Option<i64>,
+    /// Adds each live role's IDLE / WAITING / ACTIVE verdict (`idle_verdict.rs`).
+    #[arg(long, overrides_with = "verdict")]
+    verdict: bool,
+    #[arg(long, allow_hyphen_values = true, value_parser = positive_seconds)]
+    idle_quiet_secs: Option<i64>,
+    #[arg(long, allow_hyphen_values = true, value_parser = positive_seconds)]
+    audit_secs: Option<i64>,
+    #[arg(long, allow_hyphen_values = true, value_parser = positive_seconds)]
+    stale_secs: Option<i64>,
+    #[arg(long, allow_hyphen_values = true)]
+    priority_lane: Vec<String>,
+}
+
+/// Everything `status` accepts.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct StatusArgs {
+    pub json: bool,
+    pub quiet_over: Option<i64>,
+    pub peers: bool,
+    /// `Some` with `--verdict` (any of the threshold flags also asks for it).
+    pub verdict: Option<crate::idle_verdict::Config>,
 }
 
 fn positive_seconds(v: &str) -> Result<i64, String> {
@@ -67,9 +88,43 @@ fn positive_seconds(v: &str) -> Result<i64, String> {
 }
 
 /// `status [--json] [--quiet-over <secs>] [--peers]` -> `(json, quiet_over, peers)`.
+#[cfg(test)]
 pub(crate) fn status(rest: &[String]) -> Result<(bool, Option<i64>, bool), String> {
-    let a: Status = parse("status", &["--quiet-over"], rest)?;
+    let a = status_args(rest)?;
     Ok((a.json, a.quiet_over, a.peers))
+}
+
+/// `status [--json] [--quiet-over N] [--peers] [--verdict [--idle-quiet-secs N] [--audit-secs N]
+/// [--stale-secs N] [--priority-lane R]...]`.
+pub(crate) fn status_args(rest: &[String]) -> Result<StatusArgs, String> {
+    let a: Status = parse(
+        "status",
+        &[
+            "--quiet-over",
+            "--idle-quiet-secs",
+            "--audit-secs",
+            "--stale-secs",
+            "--priority-lane",
+        ],
+        rest,
+    )?;
+    let asked = a.verdict
+        || a.idle_quiet_secs.is_some()
+        || a.audit_secs.is_some()
+        || a.stale_secs.is_some()
+        || !a.priority_lane.is_empty();
+    let d = crate::idle_verdict::Config::default();
+    Ok(StatusArgs {
+        json: a.json,
+        quiet_over: a.quiet_over,
+        peers: a.peers,
+        verdict: asked.then(|| crate::idle_verdict::Config {
+            idle_quiet_secs: a.idle_quiet_secs.unwrap_or(d.idle_quiet_secs),
+            audit_secs: a.audit_secs.unwrap_or(d.audit_secs),
+            stale_secs: a.stale_secs.unwrap_or(d.stale_secs),
+            priority: a.priority_lane,
+        }),
+    })
 }
 
 #[derive(Parser, Debug)]
