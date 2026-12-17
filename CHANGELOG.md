@@ -2,6 +2,12 @@
 
 One version for the whole workspace (`agentlife`, `lane-restart`, `lane-state`).
 
+## 0.39.8 — CI
+
+The `deny` job runs cargo-deny from the checksummed release binary of CodeRipper's composite action (cargo-deny 0.20.2, SHA-256 checked, no Docker Hub pull, which throttles) instead of the EmbarkStudios Docker image. The job name, the checks and `deny.toml` are unchanged.
+
+— lane: coderipper
+
 ## 0.39.7 — Fixed
 
 The launcher now records `wake-at time reached`, not `wake on mail`, as the reason of a start made from the wake-at registry; a mail start is unchanged. ROADMAP O20 records the first real-lane wake (N=1, 2026-12-14).
