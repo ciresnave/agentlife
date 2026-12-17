@@ -33,7 +33,7 @@ The unit is a **role** (a plain identifier: `valid_identifier`). Everything is f
 | `host-<role>-<pid>.log` | `lane-restart host` | the host's boot log; non-empty and newer than the start is how `lane-new` confirms a start |
 | `restart.log` | every state-changing command | the ledger (JSON lines: time, `requested_by`, `role`, `outcome`, `acted`, `kind`, ...), read by `lane-restart ledger` |
 | `<role>.launch.json.pre-*` | `specs ...` commands | one backup per kind, never overwritten (`pre-synapse`, `pre-both-channels`; `pre-soak` and others by hand) |
-| `retired/` | `specs retire` | moved spec and state files |
+| `retired/` | older `specs retire` builds (0.39.10 and before) | moved spec and state files; nothing writes it now |
 
 Other files in the directory belong to other tools (logs, scratch, `roles-soak.txt`, `*.json` that are neither a state nor a
 spec: `status` lists them under `skipped`, never drops them).
@@ -86,7 +86,7 @@ CireSnave can turn a hard stop into anything else.
 | restart | `lane-restart --role R` / `--self` | `stopping`, then `running`, or `failed_relaunch` | stop then start in one command; the spec is written and read back BEFORE the kill |
 | crash | nothing writes it | none | the next `status` derives `crashed` |
 | import | `specs import` (PM) | `crashed` (from a dead lane's state) | none |
-| retire | `specs retire` (PM) | files moved to `retired/` | none |
+| retire | `specs retire` (PM) | `suspended`, `stop_kind` hard, `stop_reason` `retired: ...` (reverse: `start`) | none |
 | activity | Claude Code hooks (`state <event>`), `assert-idle` (the lane itself) | none | updates `<role>.json` only |
 
 ### 1.4 What in this is Claude-specific

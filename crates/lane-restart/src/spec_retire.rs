@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! `lane-restart specs retire` - take a role whose directory is gone out of the live lane state,
-//! without deleting anything. `specs import` promises never to edit a state file, so removing a
-//! dead role from `status` is a separate, PM-only act, and this is it.
+//! `lane-restart specs retire` - take a role out of service without deleting anything (the PM's
+//! ruling, 2026-12-17): **retire = mark the launch spec retired**, i.e. rewrite `<role>.launch.json`
+//! as `suspended`, `stop_kind: hard`, `stop_reason: "retired: ..."`, `written_by: retire`. A hard
+//! suspended spec is never started by a launcher or by a message; only the PM's
+//! `lane-restart start --role <role>` starts it, which is the one command that reverses a retire.
+//! Nothing is moved or deleted, and the lane-state file is not touched.
 //!
-//! A role is retired only when it cannot be resumed and nothing is running as it: its recorded
-//! `cwd` is not a directory, and its recorded process is not live. Its `<role>.json` (and its
-//! `<role>.launch.json`, if any) are **moved** to `<state dir>/retired/<file>.<UTC stamp>`, never
-//! deleted, and the move is read back. A role that fails any check is listed with the reason.
+//! A role is refused when it has no launch spec (run `specs import` first), when its recorded
+//! process is live, when a spec that says `running` has no state file to prove the process gone,
+//! when its HANDOFF claims a held TASK (`idle_verdict::handoff_claims`, the same reading `status
+//! --verdict` uses; no state file records a TASK), or when it is already retired. A role whose
+//! HANDOFF cannot be read (its directory is gone) is retired, and the report says so.
 
 use crate::facts::SystemFacts;
+use crate::idle_verdict::handoff_claims;
 use crate::relaunch::valid_identifier;
-use crate::spec;
+use crate::spec::{self, SpecFile, SpecState, StopKind, WrittenBy};
 use crate::state;
 use lane_state::timestamp::Timestamp;
 use std::path::Path;
@@ -19,12 +24,15 @@ use std::path::Path;
 /// The role the PM session runs as: never retired.
 const PM_ROLE: &str = "pm";
 
+/// What every retired spec's `stop_reason` starts with (`status` shows it).
+pub const RETIRED_PREFIX: &str = "retired: ";
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum RetireOutcome {
-    /// Moved (file names, as they were).
-    Moved(Vec<String>),
-    /// `--dry-run`: these files would be moved.
-    WouldMove(Vec<String>),
+    /// The spec was rewritten; the text says what changed.
+    Retired(String),
+    /// `--dry-run`: the spec would be rewritten like this.
+    WouldRetire(String),
     /// Not retired; the reason is the whole answer.
     Refused(String),
 }
@@ -33,6 +41,23 @@ pub enum RetireOutcome {
 pub struct RetireRow {
     pub role: String,
     pub outcome: RetireOutcome,
+}
+
+fn is_retired(s: &SpecFile) -> bool {
+    s.state == SpecState::Suspended
+        && s.stop_reason
+            .as_deref()
+            .is_some_and(|r| r.starts_with(RETIRED_PREFIX))
+}
+
+/// The HANDOFF text, from the spec's recorded path else the lane's cwd; `None` when unreadable.
+fn handoff_text(s: &SpecFile, role: &str) -> Option<String> {
+    let path = s
+        .handoff_path
+        .clone()
+        .filter(|p| Path::new(p).is_file())
+        .or_else(|| spec::find_handoff(&s.cwd, role).map(|(p, _)| p))?;
+    std::fs::read_to_string(path).ok()
 }
 
 fn retire_one(
@@ -48,55 +73,73 @@ fn retire_one(
     if role == PM_ROLE {
         return RetireOutcome::Refused("role pm is never retired".to_string());
     }
-    let st = match state::load(dir, role) {
+    let old = match spec::read(dir, role) {
         Ok(s) => s,
-        Err(e) => return RetireOutcome::Refused(format!("no readable lane state: {e}")),
+        Err(e) => {
+            return RetireOutcome::Refused(format!(
+                "no readable launch spec: {e} (a role with only a state file needs `specs import` first)"
+            ))
+        }
     };
-    if Path::new(&st.cwd).is_dir() {
-        return RetireOutcome::Refused(format!(
-            "cwd exists: {} (a role with a directory is resumed with `start`, not retired)",
-            st.cwd
-        ));
+    if is_retired(&old) {
+        return RetireOutcome::Refused(
+            "already retired (reverse with `lane-restart start`)".to_string(),
+        );
     }
-    if spec::state_process_is_live(&st, facts) {
-        return RetireOutcome::Refused(format!(
-            "its recorded process (pid {}) is live: stop it first",
-            st.pid
-        ));
+    match state::load(dir, role) {
+        Ok(st) if spec::state_process_is_live(&st, facts) => {
+            return RetireOutcome::Refused(format!(
+                "its recorded process (pid {}) is live: stop it first",
+                st.pid
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if old.state == SpecState::Running => {
+            return RetireOutcome::Refused(format!(
+                "the spec says running and there is no readable lane state to show the process gone: {e}"
+            ));
+        }
+        Err(_) => {}
     }
-    let mut files = vec![format!("{role}.json")];
-    let launch = format!("{role}{}", spec::FILE_SUFFIX);
-    if dir.join(&launch).exists() {
-        files.push(launch);
+    let text = handoff_text(&old, role);
+    if text.as_deref().is_some_and(|t| handoff_claims(t).0) {
+        return RetireOutcome::Refused(
+            "its HANDOFF claims a held TASK: finish or hand it back first".to_string(),
+        );
     }
+    let mut new = old.clone();
+    new.state = SpecState::Suspended;
+    new.stop_kind = Some(StopKind::Hard);
+    new.stop_mac = None;
+    new.stop_reason = Some(format!(
+        "{RETIRED_PREFIX}by the PM with `specs retire`; reverse with `lane-restart start --role {role}`"
+    ));
+    new.written_by = WrittenBy::Retire;
+    new.written_at = now;
+    let changed = format!(
+        "state {:?}->Suspended, stop_kind {}->hard, written_by {}->retire; {}",
+        old.state,
+        old.stop_kind.map_or("none", StopKind::as_str),
+        old.written_by.as_str(),
+        if text.is_some() {
+            "HANDOFF read: no held TASK"
+        } else {
+            "no HANDOFF readable"
+        }
+    );
     if dry_run {
-        return RetireOutcome::WouldMove(files);
+        return RetireOutcome::WouldRetire(changed);
     }
-    let dest = dir.join("retired");
-    if let Err(e) = std::fs::create_dir_all(&dest) {
-        return RetireOutcome::Refused(format!("cannot create {}: {e}", dest.display()));
+    if let Err(e) = spec::write_atomic(dir, &new) {
+        return RetireOutcome::Refused(format!("could not write the spec: {e}"));
     }
-    let stamp = now.format("%Y%m%dT%H%M%SZ");
-    for (i, f) in files.iter().enumerate() {
-        let (from, to) = (dir.join(f), dest.join(format!("{f}.{stamp}")));
-        if to.exists() {
-            return RetireOutcome::Refused(format!(
-                "{} already exists; nothing moved past {} file(s)",
-                to.display(),
-                i
-            ));
+    // Read it back: the file on disk says retired.
+    match spec::read(dir, role) {
+        Ok(back) if is_retired(&back) && back.stop_kind == Some(StopKind::Hard) => {
+            RetireOutcome::Retired(changed)
         }
-        if let Err(e) = std::fs::rename(&from, &to) {
-            return RetireOutcome::Refused(format!(
-                "could not move {f}: {e} ({i} file(s) already moved)"
-            ));
-        }
-        // Read it back: the file is at the destination and no longer at the source.
-        if !to.is_file() || from.exists() {
-            return RetireOutcome::Refused(format!("{f}: move did not read back"));
-        }
+        _ => RetireOutcome::Refused("the write did not read back as retired".to_string()),
     }
-    RetireOutcome::Moved(files)
 }
 
 /// One row per requested role, in the order given.
@@ -116,23 +159,23 @@ pub fn retire_roles(
         .collect()
 }
 
-/// The report: first and last line say whether anything moved.
+/// The report: first and last line say whether anything changed.
 pub fn render(rows: &[RetireRow], dry_run: bool) -> String {
     let mut out = String::from(if dry_run {
-        "DRY RUN - nothing moved\n"
+        "DRY RUN - nothing changed\n"
     } else {
-        "RETIRE - moving lane state to retired/ (a dry run is --dry-run)\n"
+        "RETIRE - marking launch specs retired (suspended, reversible with `lane-restart start`; a dry run is --dry-run)\n"
     });
-    let (mut moved, mut would) = (0usize, 0usize);
+    let (mut done, mut would) = (0usize, 0usize);
     for r in rows {
         match &r.outcome {
-            RetireOutcome::Moved(f) => {
-                moved += 1;
-                out.push_str(&format!("{}\tretired\t{}\n", r.role, f.join(", ")));
+            RetireOutcome::Retired(c) => {
+                done += 1;
+                out.push_str(&format!("{}\tretired\t{c}\n", r.role));
             }
-            RetireOutcome::WouldMove(f) => {
+            RetireOutcome::WouldRetire(c) => {
                 would += 1;
-                out.push_str(&format!("{}\twould retire\t{}\n", r.role, f.join(", ")));
+                out.push_str(&format!("{}\twould retire\t{c}\n", r.role));
             }
             RetireOutcome::Refused(why) => {
                 out.push_str(&format!("{}\trefused\t{why}\n", r.role));
@@ -142,147 +185,10 @@ pub fn render(rows: &[RetireRow], dry_run: bool) -> String {
     out.push_str(&format!("({} role(s) considered)\n", rows.len()));
     if dry_run {
         out.push_str(&format!(
-            "DRY RUN - nothing moved ({would} would be retired)\n"
+            "DRY RUN - nothing changed ({would} would be retired)\n"
         ));
     } else {
-        out.push_str(&format!("RETIRED {moved} role(s)\n"));
+        out.push_str(&format!("RETIRED {done} role(s)\n"));
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::testing::{log, state_at, RecordingFacts};
-    use tempfile::tempdir;
-
-    /// A state file for `role` whose cwd is `cwd`, recorded as pid `pid`.
-    fn state_file(dir: &Path, role: &str, cwd: &Path, pid: u32) {
-        let mut st = state_at(role, "s", "PreToolUse");
-        st.pid = pid;
-        st.pid_start_secs = Some(100);
-        st.cwd = cwd.to_string_lossy().into_owned();
-        std::fs::write(
-            dir.join(format!("{role}.json")),
-            serde_json::to_string(&st).unwrap(),
-        )
-        .unwrap();
-    }
-
-    fn run(d: &Path, roles: &[&str], dry: bool) -> Vec<RetireRow> {
-        let facts = RecordingFacts::new(&log());
-        let roles: Vec<String> = roles.iter().map(|s| s.to_string()).collect();
-        retire_roles(d, &roles, &facts, dry, Timestamp::now())
-    }
-
-    fn gone() -> std::path::PathBuf {
-        let t = tempdir().unwrap();
-        let p = t.path().join("worktree");
-        // `t` drops here: the parent is removed, so `p` does not exist.
-        drop(t);
-        p
-    }
-
-    #[test]
-    fn a_role_with_a_missing_cwd_is_moved_not_deleted_and_read_back() {
-        let d = tempdir().unwrap();
-        state_file(d.path(), "wt1", &gone(), 1);
-        std::fs::write(d.path().join("wt1.launch.json"), "{}").unwrap();
-        let rows = run(d.path(), &["wt1"], false);
-        assert_eq!(
-            rows[0].outcome,
-            RetireOutcome::Moved(vec!["wt1.json".into(), "wt1.launch.json".into()])
-        );
-        assert!(!d.path().join("wt1.json").exists());
-        assert!(!d.path().join("wt1.launch.json").exists());
-        let kept: Vec<String> = std::fs::read_dir(d.path().join("retired"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(kept.len(), 2, "{kept:?}");
-        assert!(kept.iter().any(|n| n.starts_with("wt1.json.")));
-        assert!(kept.iter().any(|n| n.starts_with("wt1.launch.json.")));
-    }
-
-    #[test]
-    fn a_dry_run_moves_nothing() {
-        let d = tempdir().unwrap();
-        state_file(d.path(), "wt1", &gone(), 1);
-        let rows = run(d.path(), &["wt1"], true);
-        assert_eq!(
-            rows[0].outcome,
-            RetireOutcome::WouldMove(vec!["wt1.json".into()])
-        );
-        assert!(d.path().join("wt1.json").exists());
-        assert!(!d.path().join("retired").exists());
-    }
-
-    #[test]
-    fn a_role_with_a_directory_is_refused_and_untouched() {
-        let d = tempdir().unwrap();
-        let cwd = tempdir().unwrap();
-        state_file(d.path(), "alive-dir", cwd.path(), 1);
-        let rows = run(d.path(), &["alive-dir"], false);
-        assert!(
-            matches!(&rows[0].outcome, RetireOutcome::Refused(w) if w.starts_with("cwd exists"))
-        );
-        assert!(d.path().join("alive-dir.json").exists());
-    }
-
-    #[test]
-    fn a_live_process_pm_a_bad_name_and_an_unknown_role_are_refused() {
-        let d = tempdir().unwrap();
-        state_file(d.path(), "running", &gone(), 55);
-        state_file(d.path(), "pm", &gone(), 1);
-        let mut facts = RecordingFacts::new(&log());
-        facts.live_pid = Some((55, 100));
-        let roles: Vec<String> = ["running", "pm", "../x", "nosuch"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let rows = retire_roles(d.path(), &roles, &facts, false, Timestamp::now());
-        let why = |i: usize| match &rows[i].outcome {
-            RetireOutcome::Refused(w) => w.clone(),
-            o => panic!("row {i} not refused: {o:?}"),
-        };
-        assert!(why(0).contains("is live"), "{}", why(0));
-        assert!(why(1).contains("never retired"), "{}", why(1));
-        assert!(why(2).contains("plain role identifier"), "{}", why(2));
-        assert!(why(3).contains("no readable lane state"), "{}", why(3));
-        assert!(d.path().join("running.json").exists());
-        assert!(d.path().join("pm.json").exists());
-    }
-
-    #[test]
-    fn an_existing_destination_is_never_overwritten() {
-        let d = tempdir().unwrap();
-        state_file(d.path(), "wt1", &gone(), 1);
-        let now = Timestamp::now();
-        let stamp = now.format("%Y%m%dT%H%M%SZ");
-        std::fs::create_dir(d.path().join("retired")).unwrap();
-        let taken = d.path().join("retired").join(format!("wt1.json.{stamp}"));
-        std::fs::write(&taken, "evidence").unwrap();
-        let facts = RecordingFacts::new(&log());
-        let rows = retire_roles(d.path(), &["wt1".to_string()], &facts, false, now);
-        assert!(
-            matches!(&rows[0].outcome, RetireOutcome::Refused(w) if w.contains("already exists"))
-        );
-        assert_eq!(std::fs::read_to_string(&taken).unwrap(), "evidence");
-        assert!(d.path().join("wt1.json").exists());
-    }
-
-    #[test]
-    fn the_report_says_first_and_last_whether_anything_moved() {
-        let d = tempdir().unwrap();
-        state_file(d.path(), "wt1", &gone(), 1);
-        let dry = render(&run(d.path(), &["wt1"], true), true);
-        assert_eq!(dry.lines().next(), Some("DRY RUN - nothing moved"));
-        assert_eq!(
-            dry.lines().last(),
-            Some("DRY RUN - nothing moved (1 would be retired)")
-        );
-        let real = render(&run(d.path(), &["wt1"], false), false);
-        assert_eq!(real.lines().last(), Some("RETIRED 1 role(s)"));
-        assert!(real.contains("wt1\tretired\twt1.json"), "{real}");
-    }
 }

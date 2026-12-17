@@ -244,44 +244,68 @@ fn import_of_a_named_role_that_cannot_be_imported_fails_and_names_why() {
 // ---- retire --------------------------------------------------------------------------------
 
 #[test]
-fn retire_moves_a_role_whose_directory_is_gone_and_records_it() {
+fn retire_marks_the_spec_suspended_hard_reversibly_and_records_it() {
     let d = tempfile::tempdir().unwrap();
-    let state = d.path().join("state");
-    gone(&state, "oldlane");
-    let mut c = ctx(&state, Some("pm"), dead());
-    assert!(ok(retire(&mut c, vec!["oldlane".into()], true)));
+    let (state, lane) = fixture(d.path(), "alpha", "# h\nnothing held\n");
+    let mut c = ctx(&state, Some("pm"), dead()); // pid 55 is not live under these facts
+    assert!(ok(retire(&mut c, vec!["alpha".into()], true)));
     let out = c.captured().0;
-    assert!(out.starts_with("DRY RUN - nothing moved\n"), "{out}");
-    assert!(
-        out.contains("oldlane\twould retire\toldlane.json\n"),
-        "{out}"
-    );
-    assert!(state.join("oldlane.json").exists());
+    assert!(out.starts_with("DRY RUN - nothing changed\n"), "{out}");
+    assert!(out.contains("alpha\twould retire\t"), "{out}");
+    let before = spec::read(&state, "alpha").unwrap();
+    assert_ne!(before.stop_kind, Some(spec::StopKind::Hard));
     assert!(!state.join("restart.log").exists());
 
     let mut c = ctx(&state, Some("pm"), dead());
-    assert!(ok(retire(&mut c, vec!["oldlane".into()], false)));
+    assert!(ok(retire(&mut c, vec!["alpha".into()], false)));
     let out = c.captured().0;
-    assert!(out.contains("oldlane\tretired\toldlane.json\n"), "{out}");
+    assert!(out.contains("alpha\tretired\tstate "), "{out}");
     assert!(out.ends_with("RETIRED 1 role(s)\n"), "{out}");
-    assert!(
-        !state.join("oldlane.json").exists(),
-        "moved out of the live state"
-    );
-    assert!(state.join("retired").is_dir());
+    let s = spec::read(&state, "alpha").unwrap();
+    assert_eq!(s.state, spec::SpecState::Suspended);
+    assert_eq!(s.stop_kind, Some(spec::StopKind::Hard));
+    assert_eq!(s.written_by, spec::WrittenBy::Retire);
+    assert!(s.stop_reason.unwrap().starts_with("retired: "));
+    // Nothing moved or deleted: the state file, the spec and the HANDOFF are all still there.
+    assert!(state.join("alpha.json").exists());
+    assert!(state.join("alpha.launch.json").exists());
+    assert!(lane.join("HANDOFF.md").exists());
+    assert!(!state.join("retired").exists());
     let rows = rows(&state);
     assert_eq!(rows.len(), 1);
     assert!(rows[0].acted);
-    assert_eq!(rows[0].outcome, "moved oldlane.json to retired/");
+    assert!(
+        rows[0]
+            .outcome
+            .starts_with("marked the launch spec retired"),
+        "{}",
+        rows[0].outcome
+    );
+
+    // A second retire is refused as already retired and changes nothing.
+    let mut c = ctx(&state, Some("pm"), dead());
+    assert!(failed(retire(&mut c, vec!["alpha".into()], false)));
+    assert!(c.captured().0.contains("already retired"));
 }
 
 #[test]
-fn retire_refuses_the_pm_a_missing_role_and_a_live_one_and_each_is_recorded() {
+fn retire_refuses_the_pm_a_missing_spec_a_live_process_and_a_held_task() {
     let d = tempfile::tempdir().unwrap();
-    let (state, _) = fixture(d.path(), "alpha", "# h\n"); // alpha is LIVE with these facts
+    let (state, _) = fixture(d.path(), "alpha", "# h\n");
+    let (_, _) = fixture(
+        d.path(),
+        "busy",
+        "# h\nTASK (pm): finish the rework, NOT done\n",
+    );
+    let (_, _) = fixture(d.path(), "idle", "# h\nno task\n");
     gone(&state, "pm");
+    gone(&state, "nospec"); // a state file only
+                            // alpha's recorded pid 55 is live under live_facts().
     let mut c = ctx(&state, Some("pm"), live_facts());
-    let roles = vec!["pm".to_string(), "ghost".to_string(), "alpha".to_string()];
+    let roles = ["pm", "ghost", "nospec", "alpha", "busy"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     assert!(failed(retire(&mut c, roles, false)));
     let out = c.captured().0;
     assert!(
@@ -289,16 +313,47 @@ fn retire_refuses_the_pm_a_missing_role_and_a_live_one_and_each_is_recorded() {
         "{out}"
     );
     assert!(
-        out.contains("ghost\trefused\tno readable lane state"),
+        out.contains("ghost\trefused\tno readable launch spec"),
         "{out}"
     );
-    assert!(out.contains("alpha\trefused\tcwd exists:"), "{out}");
-    let rows = rows(&state);
-    assert_eq!(rows.len(), 3);
-    assert!(rows
-        .iter()
-        .all(|r| !r.acted && r.outcome.starts_with("refused: ")));
-    assert!(state.join("alpha.json").exists() && state.join("pm.json").exists());
+    assert!(
+        out.contains("nospec\trefused\tno readable launch spec"),
+        "{out}"
+    );
+    assert!(
+        out.contains("alpha\trefused\tits recorded process (pid 55) is live"),
+        "{out}"
+    );
+    let rows_ = rows(&state);
+    assert_eq!(rows_.len(), 5);
+    assert!(rows_.iter().all(|r| !r.acted));
+    // The held TASK is refused with live facts off too (so the process check is not what refused it).
+    let mut c = ctx(&state, Some("pm"), dead());
+    let roles = vec!["busy".to_string(), "idle".to_string()];
+    assert!(failed(retire(&mut c, roles, false)));
+    let out = c.captured().0;
+    assert!(
+        out.contains("busy\trefused\tits HANDOFF claims a held TASK"),
+        "{out}"
+    );
+    assert!(out.contains("idle\tretired\t"), "{out}");
+    assert_ne!(
+        spec::read(&state, "busy").unwrap().state,
+        spec::SpecState::Suspended
+    );
+}
+
+#[test]
+fn retire_by_a_lane_is_refused_and_changes_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    let (state, _) = fixture(d.path(), "alpha", "# h\n");
+    let mut c = ctx(&state, Some("alpha"), dead());
+    assert!(failed(retire(&mut c, vec!["alpha".into()], false)));
+    assert!(c.captured().1.contains("only the PM session may retire"));
+    assert_ne!(
+        spec::read(&state, "alpha").unwrap().stop_kind,
+        Some(spec::StopKind::Hard)
+    );
 }
 
 // ---- synapse-only --------------------------------------------------------------------------
