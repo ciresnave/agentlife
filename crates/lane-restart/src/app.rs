@@ -160,7 +160,16 @@ USAGE:
         (from that repo's default branch only) and list every active and
         refused one, exactly as `host` would load them.
 
-    lane-restart status [--json] [--quiet-over <secs>] [--peers]
+    lane-restart status [--json] [--quiet-over <secs>] [--peers] [--verdict]
+        [--idle-quiet-secs <n>] [--audit-secs <n>] [--stale-secs <n>] [--priority-lane <role>]...
+        --verdict adds each LIVE role's IDLE / WAITING / ACTIVE (`verdict` in JSON): IDLE =
+        quiet >= 3600 s, no build process under its claude, no open PR or held TASK (read from
+        its HANDOFF text), no WAIT: line, and no no-work audit file (<state dir>/no-work-audits/
+        <role>-*.md) younger than 86400 s; WAITING = not working and a well-formed WAIT: line
+        (next_wake names the soonest); ACTIVE otherwise. STALE marks quiet >= 10800 s. A
+        --priority-lane role is labelled priority (report only), same class. Read-only: no
+        verdict stops anything. The thresholds are the flags above (seconds); any of them or
+        --priority-lane implies --verdict.
         --quiet-over marks (QUIET>Ns; activity.quiet_over in JSON) each live
         role whose last hook write is older than <secs>. Opt-in, nothing is
         enforced and there is no default; the PM's recommended value is 120.
@@ -391,11 +400,11 @@ pub(crate) fn run_with(ctx: &mut Ctx, args: Vec<std::ffi::OsString>) -> ExitCode
             };
         }
         if first == "status" {
-            return match cli::status(rest) {
-                Ok((json, quiet_over, peers)) => status_cmd::run(ctx, json, quiet_over, peers),
+            return match cli::status_args(rest) {
+                Ok(a) => status_cmd::run(ctx, a.json, a.quiet_over, a.peers, a.verdict),
                 Err(e) => {
                     ctx.errln(&format!(
-                        "lane-restart status: {e}; expected `status [--json] [--quiet-over <secs>] [--peers]`"
+                        "lane-restart status: {e}; expected `status [--json] [--quiet-over <secs>] [--peers] [--verdict]`"
                     ));
                     ExitCode::FAILURE
                 }
@@ -612,6 +621,35 @@ mod cli_tests {
             &["--wat"],
         ] {
             assert!(cli::status(&strs(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn status_verdict_flags_default_to_the_ruled_thresholds_and_imply_the_verdict() {
+        assert_eq!(cli::status_args(&strs(&[])).unwrap().verdict, None);
+        let cfg = cli::status_args(&strs(&["--verdict"]))
+            .unwrap()
+            .verdict
+            .unwrap();
+        assert_eq!(
+            (cfg.idle_quiet_secs, cfg.audit_secs, cfg.stale_secs),
+            (3600, 86400, 10800)
+        );
+        let cfg = cli::status_args(&strs(&[
+            "--idle-quiet-secs",
+            "120",
+            "--priority-lane",
+            "a",
+            "--priority-lane",
+            "b",
+        ]))
+        .unwrap()
+        .verdict
+        .unwrap();
+        assert_eq!(cfg.idle_quiet_secs, 120);
+        assert_eq!(cfg.priority, vec!["a".to_string(), "b".to_string()]);
+        for bad in [&["--stale-secs", "0"][..], &["--audit-secs", "x"]] {
+            assert!(cli::status_args(&strs(bad)).is_err(), "{bad:?}");
         }
     }
 

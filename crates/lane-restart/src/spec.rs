@@ -625,6 +625,10 @@ pub struct RoleStatus {
     /// or one a stale state file hides). Empty - and absent from JSON - for a normal row.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub duplicate_risk: Vec<crate::duplicate::Duplicate>,
+    /// Only with `status --verdict`, and only for a live role: IDLE, WAITING or ACTIVE under the
+    /// PM's 2026-12-17 ruling (`idle_verdict.rs`). Read-only; nothing acts on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<crate::idle_verdict::Verdict>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -720,6 +724,7 @@ pub fn role_status(dir: &Path, role: &str, facts: &dyn SystemFacts) -> RoleStatu
         nested_in: None,
         peers: None,
         duplicate_risk: Vec::new(),
+        verdict: None,
     };
     let lane_state = state::load(dir, role);
     let live = lane_state

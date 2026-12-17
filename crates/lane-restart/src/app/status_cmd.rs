@@ -77,6 +77,7 @@ pub(super) fn run(
     json: bool,
     quiet_over: Option<i64>,
     with_peers: bool,
+    verdict: Option<crate::idle_verdict::Config>,
 ) -> ExitCode {
     let state = ctx.state_dir.clone();
     let facts = ctx.facts();
@@ -85,6 +86,9 @@ pub(super) fn run(
         report.mark_quiet_over(secs);
     }
     crate::duplicate::annotate(&mut report, &state, &*facts);
+    if let Some(cfg) = &verdict {
+        crate::idle_verdict::annotate(&mut report, &state, &*facts, cfg);
+    }
     if let Some(home) = crate::paths::home_dir() {
         crate::compaction_stall::annotate(
             &mut report,
@@ -169,6 +173,24 @@ pub(super) fn run(
                 .map(|d| format!("\t{d}"))
                 .unwrap_or_default()
                 + &duplicate_text(&r.duplicate_risk)
+                + &r.verdict
+                    .as_ref()
+                    .map(|v| {
+                        format!(
+                            "\tverdict={}{}{}",
+                            v.text(),
+                            if v.blockers.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({})", v.blockers.join("+"))
+                            },
+                            v.next_wake
+                                .as_deref()
+                                .map(|w| format!(" next-wake={w}"))
+                                .unwrap_or_default()
+                        )
+                    })
+                    .unwrap_or_default()
         ));
         if let Some(p) = &r.peers {
             ctx.outln(&format!("  peers: {}", peers_text(p)));
