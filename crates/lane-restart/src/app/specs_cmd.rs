@@ -82,7 +82,7 @@ pub(super) fn import(
     }
 }
 
-/// `lane-restart specs retire --role R... [--dry-run]` - PM only. Moves, never deletes.
+/// `lane-restart specs retire --role R... [--dry-run]` - PM only. Marks the launch spec retired (suspended, hard); never moves or deletes.
 pub(super) fn retire(ctx: &mut Ctx, roles: Vec<String>, dry_run: bool) -> ExitCode {
     use crate::spec_retire::{render, retire_roles, RetireOutcome};
     let caller = ctx.verified_caller();
@@ -122,17 +122,17 @@ pub(super) fn retire(ctx: &mut Ctx, roles: Vec<String>, dry_run: bool) -> ExitCo
     let mut refused = false;
     for r in &rows {
         match &r.outcome {
-            RetireOutcome::Moved(files) => ctx.log_ledger(
+            RetireOutcome::Retired(changed) => ctx.log_ledger(
                 &requested_by,
                 &r.role,
                 "retire",
                 caller_role.as_deref(),
                 None,
                 None,
-                &format!("moved {} to retired/", files.join(", ")),
+                &format!("marked the launch spec retired: {changed}"),
                 true,
             ),
-            RetireOutcome::WouldMove(_) => {}
+            RetireOutcome::WouldRetire(_) => {}
             RetireOutcome::Refused(why) => {
                 refused = true;
                 ctx.log_ledger(

@@ -237,12 +237,12 @@ USAGE:
         with the reason. Never overwrites a spec; never edits a state file.
 
     lane-restart specs retire --role <name> [--role <name>]... [--dry-run]
-        PM only. For each role whose recorded cwd is not a directory and whose
-        recorded process is not live, MOVE its state file (and launch spec, if
-        any) to <state dir>/retired/<file>.<UTC stamp>; never deletes, never
-        overwrites, reads the move back. Role pm, a role with a directory
-        (resume it with `start`) and a role with a live process are refused
-        with the reason. First and last lines say whether anything moved.
+        PM only. Marks the role's launch spec retired: rewritten as suspended,
+        stop_kind hard, stop_reason retired: ..., written_by retire. Nothing
+        is moved or deleted. Reverse it with `lane-restart start --role <name>`.
+        Refused, with the reason: role pm, a role with no launch spec, a live
+        process, a HANDOFF that claims a held TASK, an already-retired role.
+        First and last lines say whether anything changed.
 
     lane-restart lane-provision <role> [--apply --plan <hash>]
         PM only. Give an EXISTING lane (one with a recorded launch spec) what Synapse needs,

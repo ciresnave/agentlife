@@ -118,8 +118,8 @@ Proposals (PM to rule):
 2. **cwd missing means prune, never resume.** A spec for a directory that is gone cannot start. The honest
    outcomes are *recreate the worktree* (then re-import) or *retire the role*. Retiring is an edit to the lane
    state directory, which `specs import` promises never to make, so it belongs in a **separate PM-only**
-   `lane-restart specs retire --role R [--dry-run]` that **moves** `<role>.json` to `.lane-state/retired/` (never
-   deletes) and writes a ledger row. Not built; needs the PM's ruling that retiring is wanted.
+   `lane-restart specs retire --role R [--dry-run]` that **marks the launch spec retired** (suspended, hard, reason `retired: ...`; never moves or deletes; reversed by
+   `lane-restart start`) and writes a ledger row. Built; the PM's 2026-12-17 ruling replaced the earlier move to `retired/`.
 3. **Crashed with a live cwd: resume, not prune.** It is imported as `Crashed` and is what `start` is for; the
    PM decides per role, the tool does not auto-start.
 4. **Import should say what it did, first and last.** The PM's 2026-10-14 10:36Z sequence was `specs import
@@ -184,7 +184,7 @@ all 9 `startable`, and a `start` would launch a second session in a directory wh
 inference from the names and cwd paths, **not read from any session**; I have not asked those lanes. Proposals
 for the PM to rule:
 
-1. **Retire the 18 `cwd missing` roles** (`specs retire`, which moves the state file to `retired/`, writes a
+1. **Retire the 18 `cwd missing` roles** (`specs retire`, which marks the launch spec retired (suspended, hard; reverse with `start`), writes a
    ledger row, and has a `--dry-run`). A directory that is gone cannot start; recreating 18 worktrees to
    resume sessions last active 2026-10-02 to 03 is a larger decision than an import. I have not seen the real
    `retire --dry-run` output (HANDOFF: unverified).

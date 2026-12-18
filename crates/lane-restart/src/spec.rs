@@ -91,6 +91,8 @@ pub enum WrittenBy {
     Stop,
     Import,
     Unpark,
+    /// `specs retire`: the spec was marked retired (suspended, hard).
+    Retire,
     Other(String),
 }
 
@@ -102,6 +104,7 @@ impl WrittenBy {
             WrittenBy::Stop => "stop",
             WrittenBy::Import => "import",
             WrittenBy::Unpark => "unpark",
+            WrittenBy::Retire => "retire",
             WrittenBy::Other(s) => s,
         }
     }
@@ -115,6 +118,7 @@ impl From<&str> for WrittenBy {
             "stop" => WrittenBy::Stop,
             "import" => WrittenBy::Import,
             "unpark" => WrittenBy::Unpark,
+            "retire" => WrittenBy::Retire,
             other => WrittenBy::Other(other.to_string()),
         }
     }
@@ -1122,6 +1126,7 @@ mod tests {
             (WrittenBy::Stop, "\"stop\""),
             (WrittenBy::Import, "\"import\""),
             (WrittenBy::Unpark, "\"unpark\""),
+            (WrittenBy::Retire, "\"retire\""),
             (WrittenBy::Other("later".into()), "\"later\""),
         ] {
             assert_eq!(serde_json::to_string(&w).unwrap(), text);
