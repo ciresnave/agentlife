@@ -1,0 +1,3 @@
+kind: docs: ATTACH-THREAT.md, the threat-model note for interactive attach (P6c)
+---
+Adds `docs/ATTACH-THREAT.md`, the note `PORT-LINUX-PLAN.md` row P6c owed: how a same-user agent could be kept off a write attach socket. It finds that on one Unix user nothing does (`0600`, a `0700` directory and `SO_PEERCRED` all admit the owner), weighs six options with their costs (do nothing, uid check, ancestry heuristic, FIDO2-gated one-shot grant, named answers, a second Unix user), recommends keeping P6c closed and building the FIDO2 grant only if a need is measured, and records a small P6b hardening finding. Docs only, no code and no approval claimed; the ROADMAP and plan rows point at it. Verified by reading `watch.rs` at `9ffab36`; nothing was run on Linux.
