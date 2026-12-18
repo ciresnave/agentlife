@@ -514,12 +514,13 @@ fn the_command_line_reaches_each_subcommand_and_a_bad_one_does_not() {
     let d = tempfile::tempdir().unwrap();
     let state = d.path().join("state");
     gone(&state, "oldlane");
+    fixture(d.path(), "newlane", "# h\n"); // has a launch spec: retire needs one
     let mut c = ctx(&state, Some("pm"), dead());
     assert!(ok(run_with(
         &mut c,
-        args(&["specs", "retire", "--role", "oldlane", "--dry-run"])
+        args(&["specs", "retire", "--role", "newlane", "--dry-run"])
     )));
-    assert!(c.captured().0.contains("oldlane\twould retire"));
+    assert!(c.captured().0.contains("newlane\twould retire"));
     let mut c = ctx(&state, Some("pm"), dead());
     assert!(ok(run_with(
         &mut c,
