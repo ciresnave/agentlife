@@ -83,12 +83,9 @@ supported, documented path, not the first one.
 * A ledger row exists for grant, connect and close, naming role and session.
 * The socket file mode is set explicitly to `0600` and the directory's owner and mode are verified, not assumed.
 
-## 7. A small finding on what exists (no change proposed here)
+## 7. Follow-up
 
-P6b leaves the socket file's mode to the umask and sets the directory's mode only when it creates the directory. A
-pre-existing, looser directory would leave the watch socket reachable by other users. This is read from the code,
-not reproduced. A follow-up of a few lines (explicit `chmod 0600`, verify the directory's owner and mode) is cheap;
-it belongs to its own row if the PM wants it.
+Follow-up (own row): set the watch socket's mode explicitly and verify the directory's owner and mode.
 
 ## 8. Not verified
 
