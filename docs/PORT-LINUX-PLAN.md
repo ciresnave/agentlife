@@ -189,7 +189,8 @@ Secret Service and TPM2 keep the key out of the copied tree (a same-user process
 
 ### Approval channel (the Hello equivalent)
 
-The property to preserve is stated in `hello.rs`: *"the ONE approval channel no agent can answer."* On Linux the
+The property to preserve is stated in `hello.rs`: *"the ONE approval channel no agent can answer."* On Linux, today and until the per-lane-user direction
+(board 179 B: per-lane Linux users inside bubblewrap, pilot lane commysdk) lands, the
 agent runs as the same user, so **anything a same-user process can type, click or read is not such a channel**:
 a TTY `y/n`, a `pinentry-curses` on a pty the agent can open, X11 (XTEST can synthesise input) all fail that bar.
 Candidates that can pass it:
