@@ -27,6 +27,10 @@ restarts and cleans lanes through narrow rules only:
   lane user (`lifecycle ALL=(lane001) NOPASSWD: <exact argv>`), generated at pool creation, with no wildcards.
 * **Not allowed: a setuid-root helper, or any helper that runs as root on the lifecycle account's request.**
 
+This account is the crown jewel of the design: whoever drives it can start, stop and wipe every lane. So it runs **no
+agent, no LLM and no model output**, reads no lane-written file as instructions, and takes requests **only** through
+section 6's closed verbs.
+
 ## 3. Delete is cleanup run as the lane user
 
 `lane-clean@.service` has `User=%i`: it stops the lane's cgroup (`KillMode=control-group`), then removes the user's own
@@ -48,7 +52,13 @@ these are done and read back (`find / -xdev -user laneNNN` returns nothing; `pgr
 2. **Wipe** `/tmp`, `/var/tmp`, `/dev/shm`, SysV IPC, the home directory, `~/.cache`, user crontab and any `at` jobs,
    and any lingering `systemd --user` state.
 3. **Rotate the credentials** of section 7.
-4. Only then does the registry mark the slot `free`. Prefer assigning the least recently freed slot.
+4. **Worktrees.** A shared git worktree (`<name>-wt-<topic>`, as CLAUDE.md s3 uses) keeps the lane's uid on its files,
+   so `find / -xdev -user laneNNN` would fail while one exists. Decision for this plan: **a lane's topic worktrees live
+   in its own home** (`/home/laneNNN/wt/`), never in a shared tree; only the group-owned primary checkouts are shared
+   (item 1). **Release requires**, before the read-back: every worktree of that lane removed (`git status --porcelain`
+   first; uncommitted or unmerged work saved as a patch outside the home, or the release stops and asks, never a force
+   remove), then `git worktree prune` in each primary so no registration points at a deleted path.
+5. Only then does the registry mark the slot `free`. Prefer assigning the least recently freed slot.
 
 ## 6. Authorization of lifecycle requests
 
@@ -59,19 +69,26 @@ Requests reach the lifecycle service over Synapse mail, which is **untrusted tex
 * Verbs are a closed list (`start`, `stop`, `restart`, `clean`, `status`); anything else is refused and ledgered.
 * Today's split in code: a lane may restart **itself** only when the caller's `claude` ancestry matches
   (`Target::Myself`, `authorize.rs`); another lane's restart needs it confirmed idle (`Target::Other`).
-* The full per-verb permission table (who may start, stop or clean whom: lane for itself, cluster PM for its cluster,
-  PM for all) is **board 179's to set; this lane has not read it** and does not invent it here. Placeholder: `clean`
-  and release are PM-only, and `restart`/`stop` of a lane that is not idle are refused as today.
+* Rules this repo already holds (read 2026-12-19, not new): `DESIGN-REVISION-2.md` section 4 (ruling quoted there: *"a
+  user or project manager agent should be able to park a lane or otherwise stop a lane"*): a person may stop any lane; a
+  PM agent only an **idle** lane; a lane only itself; any other agent needs **consent**. R2-Q6 asks CireSnave to confirm
+  that split; its answer is not read here. `CONSENT.md`: `bypassPermissions` stays PM-only, and an approval for a launch
+  plan does **not** cover stopping, parking or later wakes (those need their own grants).
+* Board 179 ruled only the direction (per-lane users), **not a per-verb table**. Where the rules above are silent the
+  placeholder stands: `clean` and release are PM-only, and `restart`/`stop` of a lane that is not idle are refused as
+  today. The PM approves the final table (ROADMAP O29).
 * Every accepted or refused request writes a ledger row with sender, verb, role, slot and outcome.
 
 ## 7. Credentials per lane
 
 A shared credential undoes the isolation, so each slot has its own, in its own home: the **Claude login** (one sign-in
 per slot, attended by CireSnave: a cost that argues for a small first pool), the **`gh` token** for `ciresnave-bot`
-(a fine-grained token per slot, scoped to that role's repos, revoked and reissued at release) and the **Synapse role
+(**preferred: a per-role GitHub App installation token**, short-lived and scoped to that role's repos, the standing
+preference CireSnave stated 2026-10-22 as the PM relays it, not read here; the app key stays out of every lane's reach.
+**Fallback: a fine-grained PAT per slot**, revoked and reissued at release) and the **Synapse role
 key**, generated inside the distro with only public halves crossing (WSL-LANE-PILOT, identity decision 2026-10-23).
-Unmeasured: whether the Claude login allows one separate sign-in per slot without limits, and whether per-slot
-fine-grained tokens cover every repo a lane needs.
+Unmeasured: whether the Claude login allows one separate sign-in per slot without limits, and whether an installation
+token (or, as fallback, a per-slot fine-grained PAT) covers every repo a lane needs.
 
 ## 8. Where this meets the other notes
 
