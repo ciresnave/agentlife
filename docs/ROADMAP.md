@@ -217,7 +217,7 @@ Built: P0, P1, P2 (0.14.27), P4 (0.14.28), P3' (0.14.29), P9 (0.14.31; **not ver
 | P5 | TERM, grace, KILL to the process group (`down`, `lane_stop`) | built |
 | P6a | the direct lane host (`setsid`), `DirectSpawner` | built (0.14.33) |
 | P6b | `lane-restart attach --watch`: read-only relay + snapshot (the only attach approved) | built (#86; this row said "next" after it shipped) |
-| P6c | interactive attach | **open: not approved until a threat-model note says how a same-user agent is kept off the socket** |
+| P6c | interactive attach | **open, not approved.** The threat-model note is written (`docs/ATTACH-THREAT.md`, for the PM to approve or reject): on one Unix user nothing keeps a same-user agent off a write socket; it recommends keeping P6c closed |
 | P8 | autostart: `systemd --user` logon unit printed by `install-task` (built, unverified on a real systemd); unlock is a documented limit | built |
 | P9 | shutdown marker via `journalctl` / `last -x` | built; unverified on a real journal (owed: a capture from a real previous boot) |
 | P10 | hook origin for Linux (built; tab-close lists stay Windows-only) | hook origin built |
