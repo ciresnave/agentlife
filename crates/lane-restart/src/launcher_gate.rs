@@ -231,7 +231,7 @@ pub fn free_memory_gb() -> Option<f64> {
     };
     sys.refresh_memory();
     let bytes = sys.available_memory();
-    (bytes > 0).then(|| bytes as f64 / (1u64 << 30) as f64)
+    (bytes > 0).then_some(bytes as f64 / (1u64 << 30) as f64)
 }
 
 /// Why `restore.lock` was not taken.
