@@ -22,7 +22,7 @@ vt100 = "0.18.1"
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [target."cfg(unix)".dependencies]
-rustix = { version = "1.1.6", features = ["termios", "stdio", "process"] }
+rustix = { version = "1.1.7", features = ["termios", "stdio", "process"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
