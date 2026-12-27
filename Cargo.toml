@@ -4,7 +4,7 @@ members = [".", "crates/lane-restart", "crates/lane-state", "crates/launcher", "
 # One version for the whole project (CIRESNAVE-EXPECTATIONS.md 2.2): the higher of
 # agentlife (0.2.16) and lane-restart / lane-state (0.11.1), then bumped for each change.
 [workspace.package]
-version = "0.39.13"
+version = "0.40.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ciresnave/agentlife"
@@ -13,8 +13,8 @@ repository = "https://github.com/ciresnave/agentlife"
 # as by workspace path (cargo drops the path when it packages them). Same repo, so the
 # path is not a cross-repo dependency. Keep in step with the version above.
 [workspace.dependencies]
-lane-state = { version = "0.39.13", path = "crates/lane-state" }
-lane-restart = { version = "0.39.13", path = "crates/lane-restart" }
+lane-state = { version = "0.40.0", path = "crates/lane-state" }
+lane-restart = { version = "0.40.0", path = "crates/lane-restart" }
 
 [package]
 name = "agentlife"
@@ -47,11 +47,11 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
-persistant = "0.28.11"
-user-request = "0.18.0"
-launcher = { package = "agentlife-launcher", version = "0.39.13", path = "crates/launcher" }
-synapsed-client = "=6.0.0-rc.292"
-synapse = { version = "=6.0.0-rc.292", default-features = false, features = ["native-base"] }
+persistant = "0.30.21"
+user-request = "0.19.3"
+launcher = { package = "agentlife-launcher", version = "0.40.0", path = "crates/launcher" }
+synapsed-client = "=6.0.0-rc.295"
+synapse = { version = "=6.0.0-rc.295", default-features = false, features = ["native-base"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
